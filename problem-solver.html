@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Problem Solver</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#1f2937;background:#fff;font-size:17px}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;border-bottom:1px solid #e5e7eb;background:#f8fafc;font-size:15px}
+.title{font-weight:700;margin-right:6px;font-size:17px}
+.sp{flex:1}
+button,input,textarea{font:inherit;font-size:15px;padding:6px 10px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#1f2937}
+button{cursor:pointer}
+button:hover{border-color:#94a3b8}
+button.on{background:#2563eb;border-color:#2563eb;color:#fff}
+button.b{color:#b91c1c}
+button:disabled{opacity:.45;cursor:default}
+.hide{display:none!important}
+.say{white-space:nowrap}
+#stuckBtn{justify-self:start;font-weight:700;color:#9a3412;border:2px solid #fdba74;background:#fff7ed;padding:8px 16px}
+.wrap{max-width:980px;margin:0 auto;padding:12px 14px 24px}
+.top{display:grid;grid-template-columns:1fr 200px;gap:10px;margin-bottom:10px}
+.lab{font-weight:700;font-size:15px;display:block;margin-bottom:4px}
+textarea,input[type=text]{width:100%;font-size:17px;line-height:1.45;padding:9px 12px}
+textarea{resize:vertical}
+.probrow{display:flex;gap:8px;align-items:flex-start}
+.steps{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 12px}
+.steps button{display:flex;align-items:center;gap:8px;border-radius:999px;padding:4px 14px 4px 4px;border:2px solid var(--c);color:var(--c);font-weight:700;background:#fff}
+.n{width:30px;height:30px;flex:none;border-radius:50%;background:var(--c);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:16px;font-weight:700}
+.steps button[aria-current=step]{background:var(--c);color:#fff}
+.steps button[aria-current=step] .n{background:#fff;color:var(--c)}
+.panel{background:var(--t);border-radius:16px;padding:16px 18px;display:grid;gap:14px}
+.ph{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.ph .n{width:44px;height:44px;font-size:22px}
+.ph h2{margin:0;font-size:25px;line-height:1.1;color:var(--c)}
+.ph .q{font-weight:600}
+.ph .ic{width:36px;height:36px;color:var(--c);margin-left:auto}
+.tips{margin:0;padding-left:22px;line-height:1.5}
+.card{background:#fff;border-radius:12px;padding:12px 14px;display:grid;gap:8px}
+.card h3{margin:0;font-size:17px}
+.fld{display:grid;gap:5px}
+.fld label{font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:#fff;border:2px solid #fff;border-radius:10px;padding:8px 12px;font-size:16px}
+.chip[aria-pressed=true]{border-color:var(--c);background:var(--c);color:#fff}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.tile{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 8px;font-size:18px;border:3px solid #fff;background:#fff;border-radius:14px;color:#1f2937}
+.tile svg{width:46px;height:46px;color:var(--c)}
+.tile[aria-pressed=true]{border-color:var(--c);box-shadow:0 0 0 2px var(--c) inset}
+.starters{display:flex;flex-wrap:wrap;gap:6px}
+.starters button{background:#fff;border:1px dashed #94a3b8}
+.tools{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sw{width:34px;height:34px;padding:0;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px #cbd5e1}
+.sw.on{box-shadow:0 0 0 3px #1f2937}
+canvas{display:block;width:100%;height:340px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;touch-action:none;cursor:crosshair}
+.stuck{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.stuck button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px;text-align:center}
+.stuck svg{width:30px;height:30px}
+.tip{background:#fff7ed;border:1px solid #fdba74;border-radius:10px;padding:10px 12px}
+.cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.cmp .card div{font-size:20px;font-weight:700;white-space:pre-wrap}
+.checks{display:grid;gap:8px}
+.checks label,.opts label{display:flex;gap:10px;align-items:center;background:#fff;border:3px solid #fff;border-radius:12px;padding:10px 12px;cursor:pointer}
+.checks input{width:22px;height:22px;flex:none;margin:0}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.opts input{width:20px;height:20px;flex:none;margin:0}
+.opts svg{width:34px;height:34px;flex:none}
+.opts label.sel{border-color:var(--c)}
+.nav{display:flex;justify-content:space-between;gap:8px;margin-top:14px}
+.pri{background:#2563eb;border-color:#2563eb;color:#fff;font-weight:700;padding:9px 18px}
+.pri:hover{border-color:#1d4ed8;background:#1d4ed8}
+.sum section{border-top:3px solid var(--c);padding:6px 0 4px;margin-top:10px}
+.sum h2{font-size:20px;margin:6px 0;color:var(--c)}
+.sum p{margin:6px 0}
+.sum img{max-width:100%;border:1px solid #cbd5e1;border-radius:8px}
+.pre{white-space:pre-wrap}
+.muted{color:#6b7280}
+.hint{font-size:13px;color:#6b7280;padding:10px 0 0}
+body.s1 .panel{font-size:19px}
+body.s1 .tips{font-size:19px}
+#printout{display:none}
+@media print{body>*:not(#printout){display:none!important}#printout{display:block;font-size:13pt}#printout img{max-height:9cm}}
+@media (max-width:640px){.top{grid-template-columns:1fr}.steps .lbl{display:none}.steps button[aria-current=step] .lbl{display:inline}.probrow{flex-direction:column}.ph .ic{display:none}}
+</style></head><body class="s23">
+<div class="bar"><span class="title">Problem Solver</span>
+<button data-lv="s1">Stage 1</button><button data-lv="s23">Stages 2–3</button>
+<span class="sp"></span>
+<button id="shareBtn">🔗 Copy link with this problem</button>
+<button id="printBtn">🖨 Print my work</button>
+<button id="resetBtn" class="b">Start again</button>
+</div>
+<div class="wrap">
+<div class="top">
+<div><label class="lab" for="problem">The problem</label>
+<div class="probrow"><textarea id="problem" rows="3" placeholder="Type or paste the problem here"></textarea><button id="readProb" class="say">🔊 Read it to me</button></div></div>
+<div><label class="lab" for="name">My name</label><input type="text" id="name" autocomplete="off"></div>
+</div>
+<div class="steps" id="steps" role="navigation" aria-label="Problem solving steps"></div>
+<div id="panel"></div>
+<div class="nav"><button id="backBtn">← Back</button><button id="nextBtn" class="pri">Next →</button></div>
+<div class="hint">Work through the steps in order, and go back to any step at any time. Your work is saved on this device. Teachers: type a problem, then press <b>Copy link with this problem</b> to share it with the class.</div>
+</div>
+<div id="printout"></div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+const ICON={
+ eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+ search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+ bulb:'<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
+ pencil:'<path d="M4 20l4-1 11-11-3-3L5 16l-1 4z"/><path d="M14 6l3 3"/>',
+ check:'<circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.5 2.5L16 9"/>',
+ chat:'<path d="M4 5h16v11H9l-5 4V5z"/>',
+ up:'<path d="M7 17L17 7"/><path d="M9 7h8v8"/>',
+ cubes:'<rect x="3" y="12" width="8" height="8" rx="1"/><rect x="13" y="12" width="8" height="8" rx="1"/><rect x="8" y="3" width="8" height="8" rx="1"/>',
+ act:'<circle cx="12" cy="5" r="2.5"/><path d="M12 8v7M7 11l5-2 5 2M9 21l3-6 3 6"/>',
+ count:'<g fill="currentColor" stroke="none"><circle cx="6" cy="8" r="2"/><circle cx="12" cy="8" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="9" cy="15" r="2"/><circle cx="15" cy="15" r="2"/></g>',
+ nline:'<path d="M2 13h20"/><path d="M5 10v6M9.7 10v6M14.3 10v6M19 10v6"/>',
+ tenf:'<rect x="2" y="7" width="20" height="10" rx="1"/><path d="M6 7v10M10 7v10M14 7v10M18 7v10M2 12h20"/>',
+ again:'<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>',
+ shuffle:'<path d="M3 7h4l10 10h4M3 17h4l10-10h4"/><path d="M18 4l3 3-3 3M18 14l3 3-3 3"/>',
+ friends:'<circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M3 20c0-3 2.2-5 5-5s5 2 5 5M11 20c0-3 2.2-5 5-5s5 2 5 5"/>',
+ small:'<path d="M5 19v-4M12 19v-8M19 19V5"/>',
+ seed:'<path d="M12 21v-9"/><path d="M12 12C12 8 9 6 5 6c0 4 3 6 7 6z"/><path d="M12 12c0-3 2-5 6-5 0 3-2 5-6 5z"/>',
+ star:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>'};
+const svg=(k,cls)=>`<svg ${cls?`class="${cls}"`:''} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
+const COL=[['#1f5fbf','#eaf1fc'],['#6f3aa6','#f2ecfa'],['#a8481a','#fcefe6'],['#16704f','#e6f4ee'],['#9c2463','#fbe9f2'],['#0d6870','#e5f2f3']];
+const LV={
+ s23:{name:'Stages 2–3',steps:[
+  {n:'Understand',q:'What is the problem asking?',ic:'search',tips:['Read it twice.','Say it in your own words.','Find the important numbers and words.'],
+   fields:[{id:'know',label:'I know…',rows:3},{id:'find',label:'I need to find…',rows:2}]},
+  {n:'Plan',q:'Which strategy could help?',ic:'bulb',tips:['Choose one or more strategies. You can change your mind later.'],
+   strategies:['Draw a diagram','Build it','Make a table or list','Find a pattern','Guess and check','Work backwards','Act it out','Try easier numbers','Use a number line, array or bar model'],
+   fields:[{id:'estimate',label:'My estimate: I think the answer will be about…',rows:1},{id:'plan',label:'My plan: First I will…',rows:2}]},
+  {n:'Solve',q:'Have a go. Show your thinking.',ic:'pencil',tips:['Record each step so someone else can follow it.'],sketch:true,
+   fields:[{id:'working',label:'My working',rows:4},{id:'answer',label:'My answer',rows:1}],
+   stuck:[['again','Read the problem again','read'],['shuffle','Try a different strategy','go:1'],['small','Try easier numbers','Change the numbers to small, friendly ones. Solve that first, then use the same steps with the real numbers.'],['friends','Talk to a partner','Tell a partner what you know and where you are stuck. Listen to their ideas, then try again.']]},
+  {n:'Check',q:'Does my answer make sense?',ic:'check',compare:true,
+   checks:['I answered the question that was asked.','My answer is close to my estimate.','I checked it another way.','I wrote the units (cm, $, minutes…).'],
+   fields:[{id:'checked',label:'How I checked',rows:2}]},
+  {n:'Explain',q:'Convince someone you are right.',ic:'chat',tips:['Tap a sentence starter to add it, then finish the sentence.'],
+   starters:[['First I ','explain'],['Then I ','explain'],['I chose this strategy because ','explain'],['I know I am right because ','explain'],['Another way to solve it is ','explain']],
+   fields:[{id:'explain',label:'My explanation',rows:5}]},
+  {n:'Go beyond',q:'What if…?',ic:'up',tips:['Pick a question to explore.'],
+   starters:[['Is there more than one answer? Have I found them all?\n','whatif'],['Will this always work? How do I know?\n','whatif'],['What if I change ','whatif']],
+   fields:[{id:'whatif',label:'My thinking',rows:4},{id:'mine',label:'A problem like this one that I made up',rows:3}],
+   self:[['seed','Getting started','I can start using materials or a drawing.'],['check','Got it','I can solve it and explain my strategy.'],['star','Going beyond','I can find every answer, explain why it works or make my own problem.']],
+   fieldsAfter:[{id:'next',label:'Next time I will…',rows:2}]}]},
+ s1:{name:'Stage 1',steps:[
+  {n:'Read it',q:'What is the problem about?',ic:'eye',tips:['Read it again.','Make a picture in your head.'],
+   fields:[{id:'know',label:'I know…',rows:2},{id:'find',label:'I need to find…',rows:2}]},
+  {n:'Pick a way',q:'How can I work it out?',ic:'bulb',tips:['Tap a way to work it out.'],
+   tiles:[['pencil','Draw it'],['cubes','Build it'],['act','Act it out'],['count','Count it'],['nline','Number line'],['tenf','Ten frame']]},
+  {n:'Have a go',q:'Show my thinking.',ic:'pencil',tips:['Use pictures, numbers or words.'],sketch:true,
+   fields:[{id:'answer',label:'My answer is…',rows:1}],
+   stuck:[['again','Read it again','read'],['shuffle','Try another way','go:1'],['friends','Ask a friend','Tell a friend what you know. Ask them for an idea.']]},
+  {n:'Check and share',q:'Does my answer make sense?',ic:'check',yesno:true,
+   fields:[{id:'because',label:'I know because…',rows:3}],
+   further:{id:'further',label:'Go further: Can I find another way? Is there another answer?'},
+   self:[['seed',"I'm getting started",''],['check','I did it!',''],['star','I went further','']]}]}};
+const KEY='problem-solver-v1';
+let S={level:'s23',name:'',problem:'',step:{s1:0,s23:0},d:{s1:{},s23:{}}};
+try{const o=JSON.parse(localStorage.getItem(KEY)||'null');if(o&&o.d)S=Object.assign(S,o);}catch(e){}
+const P=new URLSearchParams(location.search);
+if(P.get('level')==='s1'||P.get('level')==='s23')S.level=P.get('level');
+if(P.has('p')&&P.get('p')!==S.problem){S.problem=P.get('p');S.d={s1:{},s23:{}};S.step={s1:0,s23:0};}
+let saveT;function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}},250);}
+const L=()=>LV[S.level],D=()=>S.d[S.level],cur=()=>S.step[S.level];
+const canSpeak='speechSynthesis' in window&&typeof SpeechSynthesisUtterance!=='undefined';
+function say(t){if(!canSpeak||!t)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-AU';u.rate=0.9;speechSynthesis.speak(u);}
+const pen={col:'#1f2937',w:4};
+function fld(f){return `<div class="fld"><label for="f-${f.id}">${esc(f.label)}</label>${f.rows===1?`<input type="text" id="f-${f.id}" data-f="${f.id}" value="${esc(D()[f.id])}" autocomplete="off">`:`<textarea id="f-${f.id}" data-f="${f.id}" rows="${f.rows}">${esc(D()[f.id])}</textarea>`}</div>`;}
+function render(){
+ document.body.className=S.level;
+ document.querySelectorAll('[data-lv]').forEach(b=>b.classList.toggle('on',b.dataset.lv===S.level));
+ const st=L().steps,i=cur(),done=i>=st.length;
+ $('steps').innerHTML=st.map((s,k)=>`<button data-go="${k}" style="--c:${COL[k][0]}" aria-current="${k===i?'step':'false'}"><span class="n">${k+1}</span><span class="lbl">${esc(s.n)}</span></button>`).join('')+`<button data-go="${st.length}" style="--c:#334155" aria-current="${done?'step':'false'}"><span class="n">✓</span><span class="lbl">My work</span></button>`;
+ $('panel').innerHTML=done?summaryPanel():stepPanel(st[i],i);
+ $('backBtn').disabled=i===0;
+ $('nextBtn').textContent=done?'🖨 Print my work':i===st.length-1?'Finish →':'Next →';
+ bind();
+}
+function stepPanel(s,i){const d=D(),[c,t]=COL[i];let h=`<section class="panel" style="--c:${c};--t:${t}"><div class="ph"><span class="n">${i+1}</span><div><h2>${esc(s.n)}</h2><div class="q">${esc(s.q)}</div></div>${svg(s.ic,'ic')}${canSpeak?`<button class="say" data-say="${i}">🔊 Read to me</button>`:''}</div>`;
+ if(s.tips)h+=`<ul class="tips">${s.tips.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
+ const picks=d.picks||[];
+ if(s.strategies)h+=`<div class="chips">${s.strategies.map(x=>`<button class="chip" data-pick="${esc(x)}" aria-pressed="${picks.includes(x)}">${esc(x)}</button>`).join('')}</div>`;
+ if(s.tiles)h+=`<div class="tiles">${s.tiles.map(([k,x])=>`<button class="tile" data-pick="${esc(x)}" aria-pressed="${picks.includes(x)}">${svg(k)}${esc(x)}</button>`).join('')}</div>`;
+ if(s.compare)h+=`<div class="cmp"><div class="card"><h3>My estimate</h3><div>${esc(d.estimate)||'<span class="muted">–</span>'}</div></div><div class="card"><h3>My answer</h3><div>${esc(d.answer)||'<span class="muted">–</span>'}</div></div></div>`;
+ if(s.checks){const ck=d.checks||[];h+=`<div class="checks">${s.checks.map((x,k)=>`<label><input type="checkbox" data-ck="${esc(x)}" ${ck.includes(x)?'checked':''}>${esc(x)}</label>`).join('')}</div>`;}
+ if(s.yesno)h+=`<div class="card"><h3>Does it make sense?</h3><div class="chips"><button class="chip" data-yn="Yes" aria-pressed="${d.yesno==='Yes'}">👍 Yes</button><button class="chip" data-yn="Not yet" aria-pressed="${d.yesno==='Not yet'}">🤔 Not yet</button></div>${d.yesno==='Not yet'?`<div class="tip">That's OK! Go back and have another go, or try another way. <button data-go="2">Have another go</button></div>`:''}</div>`;
+ if(s.sketch)h+=`<div class="card"><h3>${S.level==='s1'?'Draw it here':'Draw a diagram, picture or model'}</h3><div class="tools"><span>Pen:</span>${[['#1f2937','black'],['#2563eb','blue'],['#dc2626','red'],['#16a34a','green']].map(([v,nm])=>`<button class="sw ${pen.col===v&&pen.w<10?'on':''}" data-pen="${v}" style="background:${v}" aria-label="${nm} pen"></button>`).join('')}<button data-pen="erase" class="${pen.w>=10?'on':''}">Eraser</button><button id="padClear">Clear drawing</button></div><canvas id="pad" aria-label="Drawing space"></canvas></div>`;
+ if(s.starters)h+=`<div class="starters" aria-label="Sentence starters">${s.starters.map(([x,to])=>`<button data-ins="${esc(x)}" data-to="${to}">${esc(x.trim())}${/\?$/.test(x.trim())?'':'…'}</button>`).join('')}</div>`;
+ (s.fields||[]).forEach(f=>h+=fld(f));
+ if(s.stuck)h+=`<div class="card"><button id="stuckBtn" aria-expanded="${!!d.stuckOpen}">${d.stuckOpen?'Hide':'I’m stuck'}</button><div class="${d.stuckOpen?'':'hide'}"><p style="margin:4px 0 8px"><b>Being stuck is part of learning.</b> Try one of these:</p><div class="stuck">${s.stuck.map(([k,x,a],n)=>`<button data-stuck="${n}">${svg(k)}${esc(x)}</button>`).join('')}</div><div id="stuckTip"></div></div></div>`;
+ if(s.further)h+=`<div class="card" style="border:2px solid ${COL[5][0]}"><div class="fld"><label for="f-${s.further.id}" style="color:${COL[5][0]}">${esc(s.further.label)}</label><textarea id="f-${s.further.id}" data-f="${s.further.id}" rows="2">${esc(d[s.further.id])}</textarea></div></div>`;
+ if(s.self)h+=`<div class="card"><h3>How did I go?</h3><div class="opts" role="radiogroup">${s.self.map(([k,x,ds])=>`<label class="${d.self===x?'sel':''}"><input type="radio" name="self" value="${esc(x)}" ${d.self===x?'checked':''}>${svg(k)}<span><b>${esc(x)}</b>${ds?`<br><span style="font-size:15px">${esc(ds)}</span>`:''}</span></label>`).join('')}</div></div>`;
+ (s.fieldsAfter||[]).forEach(f=>h+=fld(f));
+ return h+'</section>';}
+function summaryHTML(){const d=D(),st=L().steps;let h=`<h1 style="margin:0 0 6px">My problem solving</h1>`;
+ if(S.name)h+=`<p><b>Name:</b> ${esc(S.name)}</p>`;
+ h+=`<p><b>The problem:</b></p><p class="pre">${esc(S.problem)||'<span class="muted">No problem typed yet.</span>'}</p>`;
+ st.forEach((s,i)=>{const p=[];
+  if((s.strategies||s.tiles)&&(d.picks||[]).length)p.push(`<p><b>${S.level==='s1'?'My way':'My strategies'}:</b> ${d.picks.map(esc).join(', ')}</p>`);
+  (s.fields||[]).concat(s.further?[s.further]:[],s.fieldsAfter||[]).forEach(f=>{if(d[f.id])p.push(`<p><b>${esc(f.label)}</b></p><p class="pre">${esc(d[f.id])}</p>`);});
+  if(s.sketch&&d.sketch)p.push(`<img src="${d.sketch}" alt="My drawing">`);
+  if(s.checks&&(d.checks||[]).length)p.push(`<ul>${d.checks.map(x=>`<li>✓ ${esc(x)}</li>`).join('')}</ul>`);
+  if(s.yesno&&d.yesno)p.push(`<p><b>Does it make sense?</b> ${esc(d.yesno)}</p>`);
+  if(s.self&&d.self)p.push(`<p><b>How did I go?</b> ${esc(d.self)}</p>`);
+  h+=`<section style="--c:${COL[i][0]}"><h2>${i+1}. ${esc(s.n)}</h2>${p.join('')||'<p class="muted">Nothing here yet.</p>'}</section>`;});
+ return h;}
+function summaryPanel(){return `<section class="panel sum" style="--c:#334155;--t:#f8fafc">${summaryHTML()}</section>`;}
+function setD(k,v){D()[k]=v;save();}
+function bind(){
+ document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(+b.dataset.go));
+ document.querySelectorAll('[data-f]').forEach(e=>e.oninput=()=>setD(e.dataset.f,e.value));
+ document.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{const x=b.dataset.pick,p=D().picks||[];setD('picks',p.includes(x)?p.filter(y=>y!==x):p.concat(x));b.setAttribute('aria-pressed',String(!p.includes(x)));});
+ document.querySelectorAll('[data-ck]').forEach(e=>e.onchange=()=>{const x=e.dataset.ck,c=(D().checks||[]).filter(y=>y!==x);setD('checks',e.checked?c.concat(x):c);});
+ document.querySelectorAll('[data-yn]').forEach(b=>b.onclick=()=>{setD('yesno',b.dataset.yn);render();});
+ document.querySelectorAll('input[name=self]').forEach(e=>e.onchange=()=>{setD('self',e.value);document.querySelectorAll('.opts label').forEach(l=>l.classList.toggle('sel',l.contains(e)));});
+ document.querySelectorAll('[data-ins]').forEach(b=>b.onclick=()=>{const t=$('f-'+b.dataset.to);if(!t)return;const v=t.value;t.value=v+(v&&!v.endsWith('\n')?'\n':'')+b.dataset.ins;setD(b.dataset.to,t.value);t.focus();t.setSelectionRange(t.value.length,t.value.length);});
+ document.querySelectorAll('[data-say]').forEach(b=>b.onclick=()=>{const s=L().steps[+b.dataset.say];say([s.n,s.q].concat(s.tips||[],s.strategies||[],(s.tiles||[]).map(x=>x[1])).join('. '));});
+ if($('stuckBtn'))$('stuckBtn').onclick=()=>{setD('stuckOpen',!D().stuckOpen);render();};
+ document.querySelectorAll('[data-stuck]').forEach(b=>b.onclick=()=>{const a=L().steps[cur()].stuck[+b.dataset.stuck][2];
+  if(a==='read'){$('problem').scrollIntoView({behavior:'smooth',block:'center'});$('problem').focus({preventScroll:true});say(S.problem||'Type the problem in the box at the top first.');$('stuckTip').innerHTML=`<div class="tip">Read the problem again slowly. What do you know? What do you need to find?</div>`;}
+  else if(a.startsWith('go:'))go(+a.slice(3));
+  else $('stuckTip').innerHTML=`<div class="tip">${esc(a)}</div>`;});
+ document.querySelectorAll('[data-pen]').forEach(b=>b.onclick=()=>{const v=b.dataset.pen;if(v==='erase'){pen.col='#ffffff';pen.w=24;}else{pen.col=v;pen.w=4;}document.querySelectorAll('[data-pen]').forEach(x=>x.classList.toggle('on',x===b));});
+ if($('padClear'))$('padClear').onclick=()=>{delete D().sketch;save();initPad();};
+ initPad();
+}
+function initPad(){const cv=$('pad');if(!cv)return;const ctx=cv.getContext('2d');const r=cv.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
+ cv.width=Math.max(1,Math.round(r.width*dpr));cv.height=Math.max(1,Math.round(r.height*dpr));ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#fff';ctx.fillRect(0,0,r.width,r.height);
+ const src=D().sketch;if(src){const im=new Image();im.onload=()=>{const sc=r.width/im.width;ctx.drawImage(im,0,0,r.width,im.height*sc);};im.src=src;}
+ let on=false,last=null;const pos=e=>{const b=cv.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top];};
+ const line=(a,b)=>{ctx.strokeStyle=pen.col;ctx.lineWidth=pen.w;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0]+.01,b[1]);ctx.stroke();};
+ cv.onpointerdown=e=>{on=true;try{cv.setPointerCapture(e.pointerId);}catch(x){}last=pos(e);line(last,last);e.preventDefault();};
+ cv.onpointermove=e=>{if(!on)return;const p=pos(e);line(last,p);last=p;};
+ cv.onpointerup=cv.onpointercancel=()=>{if(!on)return;on=false;D().sketch=cv.toDataURL('image/png');save();};}
+function go(k){const n=L().steps.length;S.step[S.level]=Math.max(0,Math.min(n,k));save();if(window.speechSynthesis)speechSynthesis.cancel();render();window.scrollTo({top:$('steps').offsetTop-8,behavior:'smooth'});}
+function printWork(){$('printout').innerHTML=`<div class="sum">${summaryHTML()}</div>`;window.print();}
+$('backBtn').onclick=()=>go(cur()-1);
+$('nextBtn').onclick=()=>{if(cur()>=L().steps.length)printWork();else go(cur()+1);};
+$('printBtn').onclick=printWork;
+window.addEventListener('beforeprint',()=>{$('printout').innerHTML=`<div class="sum">${summaryHTML()}</div>`;});
+document.querySelectorAll('[data-lv]').forEach(b=>b.onclick=()=>{S.level=b.dataset.lv;save();render();});
+$('problem').value=S.problem;$('problem').oninput=e=>{S.problem=e.target.value;save();};
+$('name').value=S.name;$('name').oninput=e=>{S.name=e.target.value;save();};
+if(canSpeak)$('readProb').onclick=()=>say(S.problem||'Type the problem in the box first.');else $('readProb').classList.add('hide');
+let resetArm;$('resetBtn').onclick=()=>{const b=$('resetBtn');if(!resetArm){resetArm=setTimeout(()=>{resetArm=null;b.textContent='Start again';},3000);b.textContent='Tap again to clear';return;}clearTimeout(resetArm);resetArm=null;b.textContent='Start again';S.d[S.level]={};S.step[S.level]=0;save();render();};
+const copy=(text,btn,label)=>{const done=()=>{btn.textContent='✓ Copied';setTimeout(()=>btn.textContent=label,1500);};
+ if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(text).then(done,()=>fallback(text,done));else fallback(text,done);};
+const fallback=(text,done)=>{const t=document.createElement('textarea');t.value=text;document.body.appendChild(t);t.select();try{document.execCommand('copy');done();}catch(e){}t.remove();};
+$('shareBtn').onclick=e=>{const u=new URL(location.href);u.search='';u.hash='';u.searchParams.set('level',S.level);if(S.problem)u.searchParams.set('p',S.problem);copy(u.href,e.currentTarget,'🔗 Copy link with this problem');};
+let rT;window.addEventListener('resize',()=>{clearTimeout(rT);rT=setTimeout(initPad,200);});
+render();
+</script></body></html>
