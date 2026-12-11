@@ -1,73 +1,530 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Position Words</title>
+<title>Position</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#1f2937;background:#fff}
-.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid #e5e7eb;background:#f8fafc;font-size:15px}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:7px 10px;border-bottom:1px solid #e5e7eb;background:#f8fafc;font-size:15px}
+.bar.modes{background:#fff}
+.bar.tools{background:#fffbeb}
+.bar.tools:empty{display:none}
 .title{font-weight:700;margin-right:6px;font-size:17px}
-button{font:inherit;font-size:16px;padding:7px 12px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#1f2937;cursor:pointer}
+.lbl{font-size:13px;color:#64748b;margin-left:4px}
+.sep{width:1px;align-self:stretch;background:#e2e8f0;margin:0 4px}
+button{font:inherit;font-size:15px;padding:6px 11px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#1f2937;cursor:pointer}
 button:hover{border-color:#94a3b8}
 button.on{background:#2563eb;border-color:#2563eb;color:#fff}
-#say{font-size:24px;padding:10px 14px;min-height:52px}
-#opts{display:flex;gap:8px;flex-wrap:wrap;padding:0 14px 8px}
-#opts button{font-size:19px;font-weight:700}
+button.stg.on{background:#7c3aed;border-color:#7c3aed}
+button.chip{font-size:14px;padding:4px 9px;border-radius:999px}
+button.chip.on{background:#16a34a;border-color:#16a34a}
+button.big{font-size:22px;padding:4px 9px}
+button:disabled{opacity:.3;cursor:default}
 #score{margin-left:auto;font-weight:700;font-size:18px}
+#say{font-size:22px;padding:8px 14px;min-height:48px;cursor:pointer}
+#opts{display:flex;gap:8px;flex-wrap:wrap;padding:0 14px 8px;align-items:center}
+#opts:empty{display:none}
+#opts button{font-size:18px;font-weight:600}
+.build{display:flex;flex-direction:column;gap:6px;width:100%}
+.build .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.build .row button{font-size:16px;font-weight:600;padding:5px 10px}
+.build .row button.on{background:#f59e0b;border-color:#f59e0b;color:#111827}
+.sent{font-size:22px;font-weight:700;background:#fef9c3;border-radius:10px;padding:6px 12px}
+.sent .gap{display:inline-block;min-width:70px;border-bottom:3px dashed #a16207;color:#a16207;text-align:center}
 svg{display:block;width:100%;height:auto;touch-action:none;user-select:none;-webkit-user-select:none}
 .hint{font-size:13px;color:#6b7280;padding:6px 10px}
+.hint a{color:#2563eb}
 </style></head><body>
-<div class="bar"><span class="title">Position Words</span>
-<button id="m1" class="on">🧸 Put the teddy…</button><button id="m2">❓ Where is the teddy?</button><button id="m3">Free play</button>
+<div class="bar" id="stageBar"><span class="title">📍 Position</span>
+<button class="stg" data-s="es1">Early Stage 1</button><button class="stg" data-s="s1">Stage 1</button><button class="stg" data-s="s2">Stage 2</button><button class="stg" data-s="s3">Stage 3</button>
+<button id="talk" title="Read the instructions out loud">🔈 Read aloud</button>
 <span id="score">⭐ 0</span>
 </div>
-<div id="say"></div>
+<div class="bar modes" id="modes"></div>
+<div class="bar tools" id="tools"></div>
+<div id="say" title="Tap to hear it again"></div>
 <div id="opts"></div>
-<svg id="svg" viewBox="0 0 1000 470"></svg>
-<div class="hint">Drag the teddy around the room. "Left" and "right" mean your left and right as you look at the screen. Hold up your left hand: it makes an L shape!</div>
+<svg id="svg" viewBox="0 0 1000 500"></svg>
+<div class="hint" id="hint"></div>
 <script>
+/* ---------- helpers ---------- */
 const NS='http://www.w3.org/2000/svg';
 function el(tag,a,p){const e=document.createElementNS(NS,tag);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e;}
-function txt(p,x,y,s,fs,fill,wt){const t=el('text',{x,y,'font-size':fs,fill:fill||'#1f2937','text-anchor':'middle','font-weight':wt||'normal','pointer-events':'none'},p);t.textContent=s;return t;}
-function pt(svg,e){return new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());}
+function txt(p,x,y,s,fs,fill,wt,anchor){const t=el('text',{x,y,'font-size':fs,fill:fill||'#1f2937','text-anchor':anchor||'middle','font-weight':wt||'normal','pointer-events':'none'},p);t.textContent=s;return t;}
+function spt(e){return new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());}
 const $=id=>document.getElementById(id);
 const svg=$('svg');
+const rnd=n=>Math.floor(Math.random()*n);
+const pick=a=>a[rnd(a.length)];
+const shuf=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]];}return a;};
+let stage='es1',mode=null,score=0,talk=false,timer=null,lastSay='';
+function later(f,ms){clearTimeout(timer);timer=setTimeout(f,ms);}
+function star(){score++;$('score').textContent='⭐ '+score;}
+function say(h){$('say').innerHTML=h;lastSay=h;speak(h);}
+function speak(h){if(!talk||!window.speechSynthesis)return;
+  const t=h.replace(/<[^>]+>/g,' ').replace(/[^\p{L}\p{N}\s.,?!'’()\-−:]/gu,' ').replace(/−/g,' negative ').replace(/\s+/g,' ').trim();
+  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-AU';u.rate=.9;speechSynthesis.speak(u);}catch(e){}}
+$('say').onclick=()=>{if(talk)speak(lastSay);};
+$('talk').onclick=()=>{talk=!talk;$('talk').classList.toggle('on',talk);$('talk').textContent=talk?'🔊 Read aloud':'🔈 Read aloud';if(talk)speak(lastSay);else try{speechSynthesis.cancel();}catch(e){}};
+function btn(parent,label,fn,cls){const b=document.createElement('button');b.innerHTML=label;if(cls)b.className=cls;b.onclick=fn;parent.appendChild(b);return b;}
+function lbl(parent,s){const x=document.createElement('span');x.className='lbl';x.textContent=s;parent.appendChild(x);}
+function sep(parent){const x=document.createElement('span');x.className='sep';parent.appendChild(x);}
+function group(parent,items,cur,fn){const bs=items.map(([v,l])=>btn(parent,l,()=>{bs.forEach(b=>b.classList.remove('on'));bs[items.findIndex(i=>i[0]===v)].classList.add('on');fn(v);}));const i=items.findIndex(x=>x[0]===cur);if(i>=0)bs[i].classList.add('on');return bs;}
+/* multiple choice: list of {label, ok, why} */
+function ask(list,onRight,wrong){const O=$('opts');O.innerHTML='';
+  list.forEach(c=>btn(O,c.label,function(){if(c.ok){star();O.innerHTML='';onRight&&onRight(c);}else{this.disabled=true;say(c.why||wrong||'Not quite. Look again.');}}));}
+function ord(n){return['first','second','third','fourth','fifth','sixth','seventh','eighth'][n-1];}
+
+/* ================= EARLY STAGE 1: the room ================= */
+const TOYS=[['🧸','teddy'],['🐶','dog'],['🐱','cat'],['🦆','duck'],['⚽','ball'],['🐸','frog']];
+const GROUPS=[['ou','on · under · above'],['io','in · outside'],['nb','next to · between'],['bf','behind · in front of'],['lr','left · right']];
+const inBasket=(x,y)=>x>=528&&x<=622&&y>=330&&y<=455;
 const ZONES=[
- {w:'on the table',t:(x,y)=>x>=300&&x<=560&&y>=185&&y<250,p:[430,215]},
- {w:'under the table',t:(x,y)=>x>=320&&x<=540&&y>=275&&y<=420,p:[430,370]},
- {w:'above the table',t:(x,y)=>x>=300&&x<=560&&y<150,p:[430,90]},
- {w:'in the box',t:(x,y)=>x>=710&&x<=830&&y>=305&&y<=420,p:[770,370]},
- {w:'between the table and the box',t:(x,y)=>x>585&&x<690&&y>=280&&y<=430,p:[637,380]},
- {w:'to the left of the table',t:(x,y)=>x<280&&y>=250&&y<=430,p:[190,380]},
- {w:'to the right of the box',t:(x,y)=>x>860&&y>=260&&y<=430,p:[920,380]},
- {w:'on top of the box',t:(x,y)=>x>=710&&x<=830&&y>=230&&y<305,p:[770,265]}];
-let teddy=[120,120],drag=null,mode='put',task=null,score=0;
-function where(){return ZONES.filter(z=>z.t(...teddy)).map(z=>z.w);}
-function render(){
-  svg.innerHTML='';
-  el('rect',{x:0,y:0,width:1000,height:430,fill:'#fef9c3'},svg);el('rect',{x:0,y:430,width:1000,height:40,fill:'#d6a570'},svg);
-  // window
-  el('rect',{x:60,y:40,width:140,height:110,fill:'#bae6fd',stroke:'#78350f','stroke-width':6},svg);el('line',{x1:130,x2:130,y1:40,y2:150,stroke:'#78350f','stroke-width':4},svg);
+ {g:'ou',w:'on',th:'the table',t:(x,y)=>x>=200&&x<=440&&y>=150&&y<=262,snap:x=>[x,232],p:[320,232]},
+ {g:'ou',w:'under',th:'the table',t:(x,y)=>x>=228&&x<=412&&y>=300,p:[320,455]},
+ {g:'ou',w:'above',th:'the table',t:(x,y)=>x>=190&&x<=450&&y<150,p:[320,110]},
+ {g:'ou',w:'on',th:'the box',t:(x,y)=>x>=724&&x<=866&&y>=290&&y<=386,snap:x=>[x,374],p:[795,374]},
+ {g:'io',w:'in',th:'the basket',t:inBasket,snap:x=>[x,420],p:[575,420],lay:'basket'},
+ {g:'io',w:'outside',th:'the basket',t:(x,y)=>x>=450&&x<=700&&y>=300&&!inBasket(x,y),p:[575,494]},
+ {g:'nb',w:'next to',th:'the table',t:(x,y)=>((x>=125&&x<190)||(x>450&&x<=505))&&y>=300,p:[158,470]},
+ {g:'nb',w:'next to',th:'the basket',t:(x,y)=>((x>=470&&x<528)||(x>622&&x<=680))&&y>=330,p:[652,470]},
+ {g:'nb',w:'next to',th:'the box',t:(x,y)=>((x>=665&&x<724)||(x>866&&x<=925))&&y>=330,p:[898,470]},
+ {g:'nb',w:'between',th:'the table and the basket',t:(x,y)=>x>452&&x<526&&y>=300,p:[489,470]},
+ {g:'nb',w:'between',th:'the basket and the box',t:(x,y)=>x>624&&x<722&&y>=300,p:[673,470]},
+ {g:'bf',w:'behind',th:'the box',t:(x,y)=>x>=735&&x<=855&&y>386&&y<=448,snap:x=>[x,412],p:[795,412],lay:'behind'},
+ {g:'bf',w:'in front of',th:'the box',t:(x,y)=>x>=715&&x<=875&&y>=452,snap:x=>[x,494],p:[795,494],lay:'front'},
+ {g:'lr',w:'to the left of',th:'the table',t:(x,y)=>x<185&&y>=300,p:[80,470]},
+ {g:'lr',w:'to the right of',th:'the table',t:(x,y)=>x>455&&y>=300,p:[489,470]},
+ {g:'lr',w:'to the left of',th:'the box',t:(x,y)=>x<715&&y>=300,p:[673,470]},
+ {g:'lr',w:'to the right of',th:'the box',t:(x,y)=>x>872&&y>=300,p:[940,470]}];
+const SHELF=[590,158];
+const room={toys:[{t:0,x:SHELF[0],y:SHELF[1]}],on:{ou:1,io:1,nb:1,bf:1,lr:1},labels:true,drag:null,onDrop:null};
+const tname=t=>TOYS[room.toys[t].t][1];
+const temo=t=>TOYS[room.toys[t].t][0];
+const zonesOn=()=>ZONES.filter(z=>room.on[z.g]);
+function relations(a,b){const A=room.toys[a],B=room.toys[b],dx=A.x-B.x,dy=A.y-B.y,d=Math.hypot(dx,dy),th='the '+tname(b),r=[];
+  if(Math.abs(dx)<130&&Math.abs(dy)<60)r.push('next to');
+  if(d<220)r.push('near');if(d>450)r.push('far from');
+  if(dy<-80&&Math.abs(dx)<100)r.push('above');if(dy>80&&Math.abs(dx)<100){r.push('below');r.push('under');}
+  if(room.on.lr){if(dx<-60&&Math.abs(dy)<150)r.push('to the left of');if(dx>60&&Math.abs(dy)<150)r.push('to the right of');}
+  return r.map(w=>({w,th}));}
+function describe(i){const T=room.toys[i];const out=ZONES.filter(z=>z.t(T.x,T.y)).map(z=>({w:z.w,th:z.th}));
+  if(room.toys.length>1)out.push(...relations(i,1-i));return out;}
+function layOf(T){if(inBasket(T.x,T.y))return'basket';const z=ZONES.find(z=>z.lay&&z.t(T.x,T.y));return z?z.lay:'';}
+function drawRoom(){
+  svg.setAttribute('viewBox','0 30 1000 470');svg.innerHTML='';
+  el('rect',{x:0,y:0,width:1000,height:300,fill:'#fef9c3'},svg);
+  el('rect',{x:0,y:300,width:1000,height:200,fill:'#e7c59a'},svg);
+  for(let i=0;i<9;i++)el('line',{x1:i*125,y1:300,x2:i*125-60,y2:500,stroke:'#d6a570','stroke-width':2},svg);
+  el('rect',{x:0,y:296,width:1000,height:8,fill:'#a16207'},svg);
+  el('rect',{x:40,y:50,width:130,height:110,fill:'#bae6fd',stroke:'#78350f','stroke-width':6},svg);el('line',{x1:105,x2:105,y1:50,y2:160,stroke:'#78350f','stroke-width':4},svg);
+  el('rect',{x:530,y:160,width:120,height:12,rx:3,fill:'#92400e'},svg);el('path',{d:'M545 172 l0 22 l18 -22 M635 172 l0 22 l-18 -22',stroke:'#78350f','stroke-width':4,fill:'none'},svg);
   // table
-  el('rect',{x:290,y:250,width:280,height:22,rx:4,fill:'#92400e'},svg);el('rect',{x:305,y:272,width:18,height:158,fill:'#78350f'},svg);el('rect',{x:537,y:272,width:18,height:158,fill:'#78350f'},svg);
-  // box (open)
-  el('rect',{x:700,y:310,width:140,height:120,fill:'#d97706',stroke:'#78350f','stroke-width':3},svg);el('polygon',{points:'700,310 680,280 840,280 860,310',fill:'#f59e0b',stroke:'#78350f','stroke-width':3},svg);
-  txt(svg,430,460,'table',15,'#fff','700');txt(svg,770,460,'box',15,'#fff','700');
-  const inBox=ZONES[3].t(...teddy);
-  const g=el('g',{style:'cursor:grab'},svg);el('rect',{x:teddy[0]-38,y:teddy[1]-38,width:76,height:76,fill:'transparent'},g);txt(g,teddy[0],teddy[1]+22,'🧸',64);
-  if(inBox)el('rect',{x:700,y:360,width:140,height:70,fill:'#d97706',stroke:'#78350f','stroke-width':3},svg);
-  g.addEventListener('pointerdown',e=>{drag=true;svg.setPointerCapture(e.pointerId);e.preventDefault();});
+  el('rect',{x:190,y:230,width:260,height:20,rx:4,fill:'#92400e'},svg);
+  el('rect',{x:205,y:250,width:16,height:190,fill:'#78350f'},svg);el('rect',{x:419,y:250,width:16,height:190,fill:'#78350f'},svg);
+  if(room.labels)txt(svg,320,246,'table',14,'#fde68a','700');
+  const toys=room.toys.map((T,i)=>({T,i,lay:layOf(T)}));
+  // basket back
+  el('ellipse',{cx:575,cy:385,rx:52,ry:12,fill:'#78350f'},svg);
+  toys.filter(o=>o.lay==='behind').forEach(o=>drawToy(o.i,.8));
+  // box (closed chest)
+  el('rect',{x:722,y:374,width:146,height:71,rx:4,fill:'#d97706',stroke:'#78350f','stroke-width':3},svg);
+  el('rect',{x:718,y:368,width:154,height:14,rx:4,fill:'#b45309',stroke:'#78350f','stroke-width':3},svg);
+  if(room.labels)txt(svg,795,420,'box',16,'#fff','700');
+  toys.filter(o=>o.lay==='basket').forEach(o=>drawToy(o.i,1));
+  // basket front
+  el('path',{d:'M523 385 L627 385 L617 445 L533 445 Z',fill:'#ca8a04',stroke:'#78350f','stroke-width':3},svg);
+  for(let k=0;k<3;k++)el('line',{x1:527-k*2,x2:623+k*2,y1:400+k*15,y2:400+k*15,stroke:'#a16207','stroke-width':3},svg);
+  if(room.labels)txt(svg,575,437,'basket',13,'#fff','700');
+  toys.filter(o=>o.lay===''||o.lay==='front').forEach(o=>drawToy(o.i,o.lay==='front'?1.08:1));
 }
-svg.addEventListener('pointermove',e=>{if(!drag)return;const p=pt(svg,e);teddy=[Math.max(30,Math.min(970,p.x)),Math.max(30,Math.min(440,p.y))];render();});
-svg.addEventListener('pointerup',()=>{if(!drag)return;drag=false;const w=where();
-  if(mode==='put'&&task){if(w.includes(task)){score++;$('score').textContent='⭐ '+score;say(`✓ Yes! The teddy is <b>${task}</b>.`);setTimeout(newPut,1600);}else say(w.length?`The teddy is ${w[0]}. Put it <b>${task}</b>.`:`Put the teddy <b>${task}</b>.`);}
-  if(mode==='free')say(w.length?`The teddy is <b>${w.join('</b> and <b>')}</b>.`:'Move the teddy near the table or the box.');});
-function say(s){$('say').innerHTML=s;}
-function newPut(){let z;do{z=ZONES[Math.floor(Math.random()*ZONES.length)];}while(task===z.w);task=z.w;teddy=[120,120];render();say(`Put the teddy <b>${task}</b>.`);}
-function newWhere(){const z=ZONES[Math.floor(Math.random()*ZONES.length)];teddy=z.p.slice();render();say('Where is the teddy?');
-  const O=$('opts');O.innerHTML='';const choices=[z,...ZONES.filter(q=>q!==z).sort(()=>Math.random()-.5).slice(0,3)].sort(()=>Math.random()-.5);
-  choices.forEach(c=>{const b=document.createElement('button');b.textContent='The teddy is '+c.w;b.onclick=()=>{if(c===z){score++;$('score').textContent='⭐ '+score;say(`✓ Yes! The teddy is <b>${z.w}</b>.`);O.innerHTML='';setTimeout(newWhere,1500);}else{b.disabled=true;b.style.opacity=.3;say('Look again. Where is the teddy?');}};O.appendChild(b);});}
-function setMode(m){mode=m;['m1','m2','m3'].forEach((id,i)=>$(id).classList.toggle('on',['put','where','free'][i]===m));$('opts').innerHTML='';task=null;
-  if(m==='put')newPut();if(m==='where')newWhere();if(m==='free'){render();say('Drag the teddy anywhere. Where is it?');}}
-$('m1').onclick=()=>setMode('put');$('m2').onclick=()=>setMode('where');$('m3').onclick=()=>setMode('free');
-setMode('put');
+function drawToy(i,s){const T=room.toys[i];const g=el('g',{style:'cursor:grab'},svg);
+  el('rect',{x:T.x-40*s,y:T.y-70*s,width:80*s,height:74*s,fill:'transparent'},g);
+  txt(g,T.x,T.y-8*s,TOYS[T.t][0],64*s);
+  if(room.toys.length>1)txt(g,T.x,T.y-70*s,TOYS[T.t][1],14,'#334155','700');
+  g.addEventListener('pointerdown',e=>{const p=spt(e);room.drag={i,dx:T.x-p.x,dy:T.y-p.y};svg.setPointerCapture(e.pointerId);e.preventDefault();});}
+function roomPointer(){
+  svg.onpointermove=e=>{if(!room.drag)return;const p=spt(e),T=room.toys[room.drag.i];T.x=Math.max(35,Math.min(965,p.x+room.drag.dx));T.y=Math.max(100,Math.min(496,p.y+room.drag.dy));drawRoom();};
+  svg.onpointerup=()=>{if(!room.drag)return;const i=room.drag.i,T=room.toys[i];room.drag=null;
+    const z=ZONES.find(z=>z.snap&&z.t(T.x,T.y));if(z)[T.x,T.y]=z.snap(T.x,T.y);drawRoom();if(room.onDrop)room.onDrop(i);};
+}
+function moveToy(i,to,done){const T=room.toys[i],from=[T.x,T.y];let k=0;const N=14;
+  (function step(){k++;const f=k/N,e=f<.5?2*f*f:1-Math.pow(-2*f+2,2)/2;T.x=from[0]+(to[0]-from[0])*e;T.y=from[1]+(to[1]-from[1])*e-Math.sin(Math.PI*f)*60;drawRoom();if(k<N)requestAnimationFrame(step);else{T.x=to[0];T.y=to[1];drawRoom();done&&done();}})();}
+function roomTools(extra){const B=$('tools');lbl(B,'Toy:');
+  TOYS.forEach((t,k)=>{const b=btn(B,t[0],()=>{room.toys[0].t=k;if(room.toys[1]&&room.toys[1].t===k)room.toys[1].t=(k+1)%TOYS.length;[...B.querySelectorAll('.big')].forEach(x=>x.classList.toggle('on',x===b));drawRoom();if(extra&&extra.onToy)extra.onToy();},'big');if(room.toys[0].t===k)b.classList.add('on');});
+  sep(B);lbl(B,'Words:');
+  GROUPS.forEach(([g,l])=>{const b=btn(B,l,()=>{const n=Object.values(room.on).filter(Boolean).length;if(room.on[g]&&n===1)return;room.on[g]=!room.on[g];b.classList.toggle('on',!!room.on[g]);if(extra&&extra.onWords)extra.onWords();},'chip');if(room.on[g])b.classList.add('on');});
+  sep(B);const lb=btn(B,'🏷️ Labels',()=>{room.labels=!room.labels;lb.classList.toggle('on',room.labels);drawRoom();},'chip');if(room.labels)lb.classList.add('on');
+}
+function sentence(i,z){return `The ${temo(i)} ${tname(i)} is <b>${z.w}</b> ${z.th}.`;}
+
+const ES1_show={id:'show',label:'👀 Show me',hint:'Tap a position word and watch the toy move there. Then drag the toy yourself and the tool will tell you where it is. Turn word groups on or off in the yellow bar.',
+ start(){room.toys.length=1;room.onDrop=i=>{const d=describe(i);say(d.length?`The ${temo(i)} ${tname(i)} is `+d.map(z=>`<b>${z.w}</b> ${z.th}`).join(' and ')+'.':`Move the ${tname(i)} near the table, the basket or the box.`);};
+  roomTools({onWords:()=>this.words(),onToy:()=>this.words()});this.words();roomPointer();drawRoom();say(`Tap a word to see where the ${tname(0)} goes.`);},
+ words(){const O=$('opts');O.innerHTML='';zonesOn().forEach(z=>btn(O,`${z.w} ${z.th}`,()=>{const to=z.p;moveToy(0,to,()=>say(sentence(0,z)));}));}};
+
+const ES1_put={id:'put',label:'🧸 Put it…',hint:'Read (or listen to) the instruction, then drag the toy to that place. Use the yellow bar to choose which words to practise.',
+ start(){room.toys.length=1;roomTools({onWords:()=>this.next(),onToy:()=>this.next()});roomPointer();
+  room.onDrop=i=>{const z=this.task;if(!z)return;if(z.t(room.toys[i].x,room.toys[i].y)){star();say(`✓ Yes! ${sentence(i,z)}`);this.task=null;later(()=>this.next(),1700);}
+   else{const d=describe(i);say((d.length?`The ${tname(i)} is ${d[0].w} ${d[0].th}. `:'')+`Put the ${tname(i)} <b>${z.w}</b> ${z.th}.`);}};this.next();},
+ next(){const L=zonesOn();let z;do{z=pick(L);}while(L.length>1&&this.task&&z===this.task);this.task=z;const T=room.toys[0];T.x=SHELF[0];T.y=SHELF[1];drawRoom();say(`Put the ${temo(0)} ${tname(0)} <b>${z.w}</b> ${z.th}.`);}};
+
+const ES1_where={id:'where',label:'❓ Where is it?',hint:'Look at the toy and choose the sentence that matches. More than one sentence might be true, but only one of the buttons is.',
+ start(){room.toys.length=1;room.onDrop=null;svg.onpointermove=svg.onpointerup=null;roomTools({onWords:()=>this.next(),onToy:()=>this.next()});this.next();},
+ next(){const L=zonesOn(),z=pick(L),T=room.toys[0];[T.x,T.y]=z.p;drawRoom();
+  const truth=ZONES.filter(q=>q.t(...z.p));const bad=q=>!truth.includes(q);
+  let wrong=shuf(L.filter(bad));if(wrong.length<3)wrong=wrong.concat(shuf(ZONES.filter(q=>bad(q)&&!wrong.includes(q))));
+  wrong=wrong.slice(0,3);say(`Where is the ${temo(0)} ${tname(0)}?`);
+  ask(shuf([z,...wrong]).map(q=>({label:`The ${tname(0)} is ${q.w} ${q.th}`,ok:q===z,why:`Look again. Is the ${tname(0)} really ${q.w} ${q.th}?`})),()=>{say(`✓ Yes! ${sentence(0,z)}`);later(()=>this.next(),1600);});}};
+
+const ES1_go={id:'go',label:'✏️ Have a go',hint:'Drag the toys anywhere. Build a sentence by tapping a position word and a thing, then press Check. Add a friend to talk about where the toys are compared with each other. 💡 shows sentences that are true right now.',
+ subj:0,w:null,th:null,
+ start(){roomTools({onWords:()=>this.build(),onToy:()=>this.build()});roomPointer();
+  room.onDrop=()=>{this.build();};this.build();drawRoom();say('Put the toy anywhere. Then make a sentence about where it is.');},
+ build(){const O=$('opts');O.innerHTML='';const W=document.createElement('div');W.className='build';O.appendChild(W);
+  const r0=document.createElement('div');r0.className='row';W.appendChild(r0);
+  if(room.toys.length>1){lbl(r0,'Talk about:');[0,1].forEach(i=>{const b=btn(r0,temo(i)+' '+tname(i),()=>{this.subj=i;this.w=this.th=null;this.build();});if(this.subj===i)b.classList.add('on');});}
+  btn(r0,room.toys.length>1?'➖ Remove friend':'➕ Add a friend',()=>{if(room.toys.length>1){room.toys.length=1;this.subj=0;}else room.toys.push({t:(room.toys[0].t+1)%TOYS.length,x:860,y:200});this.w=this.th=null;this.build();drawRoom();});
+  if(room.toys.length>1)btn(r0,'🔄 Change friend',()=>{const F=room.toys[1];do{F.t=(F.t+1)%TOYS.length;}while(F.t===room.toys[0].t);this.build();drawRoom();});
+  if(this.subj>=room.toys.length)this.subj=0;const s=this.subj;
+  const sent=document.createElement('div');sent.className='sent';
+  sent.innerHTML=`The ${temo(s)} ${tname(s)} is <span class="gap">${this.w||'?'}</span> <span class="gap">${this.th||'?'}</span>.`;W.appendChild(sent);
+  const Z=zonesOn();const words=[...new Set(Z.map(z=>z.w))],things=[...new Set(Z.map(z=>z.th))];
+  if(room.toys.length>1){['next to','near','far from','above','below'].concat(room.on.lr?['to the left of','to the right of']:[]).forEach(w=>{if(!words.includes(w))words.push(w);});things.push('the '+tname(1-s));}
+  const r1=document.createElement('div');r1.className='row';W.appendChild(r1);lbl(r1,'Position word:');
+  words.forEach(w=>{const b=btn(r1,w,()=>{this.w=w;this.build();});if(this.w===w)b.classList.add('on');});
+  const r2=document.createElement('div');r2.className='row';W.appendChild(r2);lbl(r2,'Thing:');
+  things.forEach(t=>{const b=btn(r2,t,()=>{this.th=t;this.build();});if(this.th===t)b.classList.add('on');});
+  const r3=document.createElement('div');r3.className='row';W.appendChild(r3);
+  const ck=btn(r3,'✓ Check my sentence',()=>this.check());ck.disabled=!(this.w&&this.th);
+  btn(r3,'💡 What could I say?',()=>{const d=describe(s);say(d.length?`True right now: `+d.map(z=>`the ${tname(s)} is <b>${z.w}</b> ${z.th}`).join('; ')+'.':`Move the ${tname(s)} close to something first.`);});},
+ check(){const s=this.subj,d=describe(s);const ok=d.some(z=>z.w===this.w&&z.th===this.th);
+  if(ok){star();say(`✓ Yes! The ${temo(s)} ${tname(s)} is <b>${this.w}</b> ${this.th}. Can you move it and make a new sentence?`);this.w=this.th=null;this.build();}
+  else say(`Hmm, look again. Is the ${tname(s)} really <b>${this.w}</b> ${this.th}?`+(/left|right/.test(this.w)?' (Left and right are your left and right as you look at the screen.)':''));}};
+
+/* ES1: my left and right */
+const LR_ITEMS=[['🍎','apple'],['⚽','ball'],['🎈','balloon'],['🐶','dog'],['🌻','flower'],['🚗','car'],['🧃','juice'],['🦆','duck']];
+function drawChild(cx,cy,facing,col){ // facing 'away' (back view) or 'toward' (front view)
+  const g=el('g',{},svg);
+  el('rect',{x:cx-45,y:cy+40,width:90,height:110,rx:20,fill:col||'#60a5fa'},g);
+  el('rect',{x:cx-38,y:cy+145,width:28,height:85,rx:10,fill:'#1e3a8a'},g);el('rect',{x:cx+10,y:cy+145,width:28,height:85,rx:10,fill:'#1e3a8a'},g);
+  el('path',{d:`M${cx-42} ${cy+60} L${cx-120} ${cy+120}`,stroke:col||'#60a5fa','stroke-width':22,'stroke-linecap':'round'},g);
+  el('path',{d:`M${cx+42} ${cy+60} L${cx+120} ${cy+120}`,stroke:col||'#60a5fa','stroke-width':22,'stroke-linecap':'round'},g);
+  el('circle',{cx:cx-124,cy:cy+124,r:15,fill:'#f5c7a1'},g);el('circle',{cx:cx+124,cy:cy+124,r:15,fill:'#f5c7a1'},g);
+  el('circle',{cx,cy,r:44,fill:'#f5c7a1'},g);
+  if(facing==='away'){el('circle',{cx,cy:cy-4,r:46,fill:'#78350f'},g);}
+  else{el('path',{d:`M${cx-46} ${cy-6} Q${cx} ${cy-70} ${cx+46} ${cy-6} Q${cx} ${cy-34} ${cx-46} ${cy-6}`,fill:'#78350f'},g);
+    el('circle',{cx:cx-15,cy:cy+2,r:5,fill:'#111'},g);el('circle',{cx:cx+15,cy:cy+2,r:5,fill:'#111'},g);el('path',{d:`M${cx-16} ${cy+20} Q${cx} ${cy+32} ${cx+16} ${cy+20}`,stroke:'#111','stroke-width':3,fill:'none'},g);}
+  return g;}
+const ES1_lr={id:'lr',label:'✋ My left & right',hint:'The child is facing the same way as you, so their left is your left. Hold up your left hand: the pointer finger and thumb make an L.',
+ showL:false,
+ start(){const B=$('tools');const b=btn(B,'🖐 Show the L hand',()=>{this.showL=!this.showL;b.classList.toggle('on',this.showL);this.draw();},'chip');svg.onpointerdown=null;this.next();},
+ draw(){svg.setAttribute('viewBox','0 0 1000 500');svg.innerHTML='';el('rect',{x:0,y:0,width:1000,height:500,fill:'#ecfccb'},svg);el('rect',{x:0,y:400,width:1000,height:100,fill:'#a3e635'},svg);
+  drawChild(500,150,'away');
+  this.items.forEach((it,k)=>{const x=k?820:180;const g=el('g',{style:'cursor:pointer'},svg);el('rect',{x:x-70,y:250,width:140,height:150,fill:'transparent'},g);txt(g,x,370,it[0],110);g.onclick=()=>this.tap(k);});
+  if(this.showL){txt(svg,90,120,'L',90,'#16a34a','900');txt(svg,90,150,'left',22,'#16a34a','700');txt(svg,910,150,'right',22,'#dc2626','700');}
+  txt(svg,500,480,'The child is facing the same way as you.',20,'#365314','700');},
+ next(){const [a,b]=shuf(LR_ITEMS);this.items=[a,b];this.side=rnd(2);this.type=rnd(2);this.draw();$('opts').innerHTML='';
+  if(this.type===0)say(`Tap the thing on the <b>${this.side?'right':'left'}</b>.`);
+  else{const it=this.items[this.side];say(`Is the ${it[0]} ${it[1]} on the left or on the right?`);
+   ask([{label:'⬅️ Left',ok:this.side===0},{label:'Right ➡️',ok:this.side===1}].map(c=>({...c,why:'Look again. Hold up your left hand to check.'})),()=>{say(`✓ Yes! The ${it[1]} is on the <b>${this.side?'right':'left'}</b>.`);later(()=>this.next(),1500);});}},
+ tap(k){if(this.type!==0)return;if(k===this.side){star();say(`✓ Yes! The ${this.items[k][1]} is on the <b>${k?'right':'left'}</b>.`);this.type=-1;later(()=>this.next(),1500);}else say('Look again. Hold up your left hand to check which side is left.');}};
+
+/* ================= STAGE 1 ================= */
+const S1_their={id:'their',label:'🔄 Their left & right',hint:'When someone faces you, their left hand is on your right side. Try standing up and turning around to face the same way as the child, or press "Turn around" to see it happen.',
+ face:'mix',labels:false,
+ start(){const B=$('tools');lbl(B,'The child is:');group(B,[['mix','🔀 Mixed'],['away','Facing away from me'],['toward','Facing me']],this.face,v=>{this.face=v;this.next();});
+  sep(B);btn(B,'🔄 Turn around',()=>{this.f=this.f==='away'?'toward':'away';this.draw();say(`The child turned around. The ${this.it[1]} is still in their <b>${this.hand==='L'?'left':'right'}</b> hand, but now it is on <b>your ${this.screenSide()}</b>.`);});
+  const lb=btn(B,'🏷️ Label their hands',()=>{this.labels=!this.labels;lb.classList.toggle('on',this.labels);this.draw();},'chip');svg.onpointerdown=null;this.next();},
+ screenSide(){return (this.hand==='L')===(this.f==='away')?'left':'right';},
+ handX(h){return ((h==='L')===(this.f==='away'))?376:624;},
+ draw(){svg.setAttribute('viewBox','0 0 1000 500');svg.innerHTML='';el('rect',{x:0,y:0,width:1000,height:500,fill:'#e0f2fe'},svg);el('rect',{x:0,y:410,width:1000,height:90,fill:'#bbf7d0'},svg);
+  drawChild(500,140,this.f,'#f472b6');
+  txt(svg,this.handX(this.hand),255,this.it[0],60);
+  ['L','R'].forEach(h=>{const g=el('g',{style:'cursor:pointer'},svg);el('circle',{cx:this.handX(h),cy:264,r:46,fill:'transparent'},g);g.onclick=()=>this.tapHand(h);
+    if(this.labels)txt(svg,this.handX(h),320,h==='L'?'their left':'their right',18,'#9d174d','700');});
+  txt(svg,500,470,this.f==='away'?'Facing away from you (you can see their back)':'Facing you (you can see their face)',20,'#0c4a6e','700');
+  txt(svg,60,480,'👀 you',20,'#0c4a6e','700','start');},
+ next(){this.f=this.face==='mix'?pick(['away','toward']):this.face;this.hand=pick(['L','R']);this.it=pick(LR_ITEMS);this.type=rnd(2);this.draw();$('opts').innerHTML='';
+  if(this.type===0){say(`Which hand is the child holding the ${this.it[0]} ${this.it[1]} in?`);
+   ask([{label:'Their left hand',ok:this.hand==='L'},{label:'Their right hand',ok:this.hand==='R'}].map(c=>({...c,why:this.f==='toward'?'Look again. The child is facing you, so their left is on your right.':'Look again. The child is facing the same way as you.'})),()=>this.good());}
+  else{this.want=pick(['L','R']);say(`The child wants to hold the ${this.it[1]} in their <b>${this.want==='L'?'left':'right'}</b> hand. Tap that hand.`);}},
+ tapHand(h){if(this.type!==1)return;if(h===this.want){star();this.hand=h;this.type=-1;this.draw();this.good();}else say(this.f==='toward'?'Not that one. The child is facing you, so their left and right are swapped from yours.':'Not that one. They are facing the same way as you.');},
+ good(){say(`✓ Yes! It's in their <b>${this.hand==='L'?'left':'right'}</b> hand. From where you are, it looks like it's on <b>your ${this.screenSide()}</b>.`);later(()=>this.next(),2600);}};
+
+const PIC_ITEMS=[['🌳','tree'],['🏠','house'],['🚗','car'],['🚲','bike'],['🌻','flower'],['⛺','tent'],['🚌','bus'],['🐕','dog'],['🐈','cat'],['🦆','duck'],['🎈','balloon'],['⚽','ball']];
+const S1_pic={id:'pic',label:'🖼️ Describe the picture',hint:'"Left" and "right" mean as you look at the picture. In Have a go, tap an item to hear where it is, or drag it to swap places with another item.',
+ sub:'q',
+ start(){const B=$('tools');group(B,[['q','❓ Questions'],['go','✏️ Have a go']],this.sub,v=>{this.sub=v;this.next();});sep(B);btn(B,'🔀 New picture',()=>{this.row=shuf(PIC_ITEMS).slice(0,6);this.next();});
+  this.row=shuf(PIC_ITEMS).slice(0,6);this.drag=null;
+  svg.onpointermove=e=>{if(!this.drag)return;this.drag.x=spt(e).x;this.draw();};
+  svg.onpointerup=e=>{if(!this.drag)return;const d=this.drag;this.drag=null;const to=Math.max(0,Math.min(5,Math.round((d.x-110)/156)));
+    if(Math.abs(d.x-d.x0)<12||this.sub!=='go'){this.draw();this.tap(d.i);return;}
+    [this.row[d.i],this.row[to]]=[this.row[to],this.row[d.i]];this.draw();this.describe(to);};
+  this.next();},
+ X:i=>110+i*156,
+ draw(hi){svg.setAttribute('viewBox','0 0 1000 420');svg.innerHTML='';el('rect',{x:0,y:0,width:1000,height:420,fill:'#e0f2fe'},svg);el('rect',{x:0,y:300,width:1000,height:120,fill:'#86efac'},svg);
+  this.row.forEach((it,i)=>{if(this.drag&&this.drag.i===i)return;const x=this.X(i);const g=el('g',{style:'cursor:pointer'},svg);
+   if(hi===i)el('rect',{x:x-70,y:160,width:140,height:175,rx:14,fill:'#fde68a'},g);
+   el('rect',{x:x-70,y:160,width:140,height:175,fill:'transparent'},g);txt(g,x,300,it[0],100);txt(g,x,330,it[1],18,'#14532d','700');
+   g.addEventListener('pointerdown',e=>{this.drag={i,x:spt(e).x,x0:spt(e).x};svg.setPointerCapture(e.pointerId);e.preventDefault();});});
+  if(this.drag){const it=this.row[this.drag.i];txt(svg,this.drag.x,290,it[0],110);}
+  txt(svg,40,395,'⬅ left',20,'#0c4a6e','700','start');txt(svg,960,395,'right ➡',20,'#0c4a6e','700','end');},
+ describe(i){const it=this.row[i],n=this.row.length;let s=`The ${it[0]} ${it[1]} is <b>${ord(i+1)} from the left</b> and <b>${ord(n-i)} from the right</b>. `;
+  if(i===0)s+=`It is at the left end, next to the ${this.row[1][1]}.`;else if(i===n-1)s+=`It is at the right end, next to the ${this.row[n-2][1]}.`;else s+=`It is <b>between</b> the ${this.row[i-1][1]} and the ${this.row[i+1][1]}.`;
+  this.draw(i);say(s);},
+ tap(i){if(this.sub==='go'){this.describe(i);return;}if(this.onTap)this.onTap(i);},
+ next(){$('opts').innerHTML='';this.onTap=null;this.draw();
+  if(this.sub==='go'){say('Tap an item to hear where it is. Drag an item to swap it with another one.');return;}
+  const R=this.row,n=R.length,t=rnd(5);let q,ans;
+  if(t===0){const i=1+rnd(n-1);q=`What is just to the <b>left</b> of the ${R[i][1]}?`;ans=i-1;}
+  else if(t===1){const i=rnd(n-1);q=`What is just to the <b>right</b> of the ${R[i][1]}?`;ans=i+1;}
+  else if(t===2){const i=1+rnd(n-2);q=`What is <b>between</b> the ${R[i-1][1]} and the ${R[i+1][1]}?`;ans=i;}
+  else if(t===3){const k=rnd(n),fromL=rnd(2);q=`What is <b>${ord(fromL?k+1:n-k)} from the ${fromL?'left':'right'}</b>?`;ans=k;}
+  else{let [a,b]=shuf([...R.keys()]).slice(0,2);say(`Is the ${R[a][0]} ${R[a][1]} to the left or to the right of the ${R[b][0]} ${R[b][1]}?`);
+   ask([{label:'⬅️ To the left',ok:a<b},{label:'To the right ➡️',ok:a>b}],()=>{say(`✓ Yes! The ${R[a][1]} is to the <b>${a<b?'left':'right'}</b> of the ${R[b][1]}.`);later(()=>this.next(),1800);},'Look again. Find both items first.');return;}
+  say(q+' Tap it in the picture.');
+  this.onTap=i=>{if(i===ans){star();this.onTap=null;this.draw(i);say(`✓ Yes! It's the ${R[i][0]} ${R[i][1]}.`);later(()=>this.next(),1600);}else{this.draw();say(`That's the ${R[i][1]}. ${q}`);}};}};
+
+/* Stage 1: follow and give directions on a grid with turns */
+const S1_dir={id:'dir',label:'🧭 Directions & turns',hint:'Forward moves one square the way the arrow is pointing. A quarter turn to the right is clockwise; a quarter turn to the left is anti-clockwise. Two quarter turns make a half turn.',
+ sub:'follow',C:9,R:5,S:80,X0:140,Y0:30,
+ start(){const B=$('tools');group(B,[['follow','🧭 Follow my directions'],['give','🗣️ Give directions'],['free','✏️ Explore']],this.sub,v=>{this.sub=v;this.next();});
+  sep(B);btn(B,'⬆️ Forward 1',()=>this.act('F'));btn(B,'↺ Quarter turn left',()=>this.act('L'));btn(B,'↻ Quarter turn right',()=>this.act('R'));btn(B,'⟲ Half turn',()=>this.act('H'));btn(B,'↩ Start again',()=>this.reset());
+  svg.onpointerdown=null;this.next();},
+ cell(x,y){return[this.X0+x*this.S+this.S/2,this.Y0+y*this.S+this.S/2];},
+ draw(){svg.setAttribute('viewBox','0 0 1000 470');svg.innerHTML='';const {C,R,S,X0,Y0}=this;
+  el('rect',{x:X0,y:Y0,width:C*S,height:R*S,fill:'#dcfce7',stroke:'#475569','stroke-width':2},svg);
+  for(let x=1;x<C;x++)el('line',{x1:X0+x*S,x2:X0+x*S,y1:Y0,y2:Y0+R*S,stroke:'#94a3b8'},svg);for(let y=1;y<R;y++)el('line',{x1:X0,x2:X0+C*S,y1:Y0+y*S,y2:Y0+y*S,stroke:'#94a3b8'},svg);
+  if(this.target){const [tx,ty]=this.cell(...this.target.c);el('rect',{x:tx-S/2+3,y:ty-S/2+3,width:S-6,height:S-6,fill:'none',stroke:'#16a34a','stroke-width':5,rx:6},svg);}
+  this.things.forEach(t=>{const [x,y]=this.cell(...t.c);txt(svg,x,y+16,t.e,44);});
+  if(this.trail.length>1)el('polyline',{points:this.trail.map(c=>this.cell(...c).join(',')).join(' '),fill:'none',stroke:'#dc2626','stroke-width':4,'stroke-dasharray':'8 6'},svg);
+  const [cx,cy]=this.cell(this.w.x,this.w.y),a=this.w.f*Math.PI/2;
+  el('circle',{cx,cy,r:22,fill:'#f97316',stroke:'#fff','stroke-width':3},svg);
+  el('polygon',{points:`${cx+32*Math.sin(a)},${cy-32*Math.cos(a)} ${cx+14*Math.sin(a+2.3)},${cy-14*Math.cos(a+2.3)} ${cx+14*Math.sin(a-2.3)},${cy-14*Math.cos(a-2.3)}`,fill:'#7c2d12'},svg);
+  txt(svg,500,462,this.log.length?'Your directions: '+this.words(this.log):'',18,'#334155','600');},
+ words(L){const out=[];L.forEach(a=>{const last=out[out.length-1];if(a==='F'&&last&&last[0]==='F')last[1]++;else out.push([a,1]);});
+  return out.map(([a,n])=>a==='F'?`go forward ${n} ${n>1?'steps':'step'}`:a==='L'?'quarter turn left':a==='R'?'quarter turn right':'half turn').join(', ');},
+ at(x,y){return this.things.find(t=>t.c[0]===x&&t.c[1]===y);},
+ act(a){const w=this.w;if(a==='F'){const nx=w.x+[0,1,0,-1][w.f],ny=w.y+[-1,0,1,0][w.f];if(nx<0||ny<0||nx>=this.C||ny>=this.R){say('Oops! That would go off the grid. Try turning first.');return;}w.x=nx;w.y=ny;this.trail.push([nx,ny]);}
+  else w.f=(w.f+(a==='L'?3:a==='R'?1:2))%4;this.log.push(a);this.draw();
+  const here=this.at(w.x,w.y),FN=['up','right','down','left'][w.f];
+  if(this.sub==='give'&&this.target&&here===this.target){star();say(`🎉 You reached the ${here.e} ${here.n}! Your directions were: <b>${this.words(this.log)}</b>. Can you read them to a partner?`);this.target=null;this.draw();return;}
+  if(this.sub==='follow'&&this.target&&this.log.length>=this.goal.length){this.check();return;}
+  say(a==='F'?(here?`You're at the ${here.e} ${here.n}.`:'Forward 1 step.'):`You turned a ${a==='H'?'half turn':`quarter turn ${a==='L'?'left (anti-clockwise)':'right (clockwise)'}`}. The arrow points <b>${FN}</b>.`+(this.sub==='follow'?' '+this.instr():''));},
+ instr(){return 'Directions: <b>'+this.words(this.goal)+'</b>.';},
+ check(){const w=this.w,ok=w.x===this.target.c[0]&&w.y===this.target.c[1];
+  if(ok){star();say(`✓ Well done! You followed the directions and ended up at the ${this.target.e} ${this.target.n}.`);later(()=>this.next(),2600);}
+  else{const h=this.at(w.x,w.y);say(`Not quite. You ended up ${h?'at the '+h.n:'on an empty square'}. Press "Start again" and try once more. ${this.instr()}`);}},
+ reset(){this.w={...this.start0};this.trail=[[this.w.x,this.w.y]];this.log=[];this.draw();say(this.sub==='follow'?'Start at the orange arrow. It shows which way you are facing. '+this.instr():this.sub==='give'?`Get to the <b>${this.target?this.target.e+' '+this.target.n:'green square'}</b>. Your directions will be written underneath.`:'Move around the grid. Your directions are written underneath.');},
+ next(){$('opts').innerHTML='';const {C,R}=this;const cells=shuf([...Array(C*R).keys()].map(k=>[k%C,Math.floor(k/C)]));
+  const start=cells.pop();this.things=shuf(PIC_ITEMS).slice(0,6).map((it,k)=>({e:it[0],n:it[1],c:cells[k]}));
+  this.start0={x:start[0],y:start[1],f:0};this.target=null;this.goal=[];
+  if(this.sub==='follow'){for(let tries=0;tries<400;tries++){this.start0.f=rnd(4);let w={...this.start0},L=[],ok=true;const segs=2+rnd(2);
+     for(let s=0;s<segs&&ok;s++){if(s>0)L.push(pick(['L','R']));if(s>0)w.f=(w.f+(L[L.length-1]==='L'?3:1))%4;const n=1+rnd(3);for(let k=0;k<n;k++){w.x+=[0,1,0,-1][w.f];w.y+=[-1,0,1,0][w.f];L.push('F');if(w.x<0||w.y<0||w.x>=C||w.y>=R)ok=false;}}
+     if(ok&&!(w.x===start[0]&&w.y===start[1])){this.goal=L;const t=this.at(w.x,w.y)||this.things[0];t.c=[w.x,w.y];this.target=t;break;}}}
+  if(this.sub==='give'||(this.sub==='follow'&&!this.target)){if(this.sub==='follow'){this.next();return;}this.target=pick(this.things);}
+  this.reset();}};
+// keep follow-mode target square hidden: draw() only outlines target in give mode
+S1_dir.draw=(function(orig){return function(){const t=this.target;if(this.sub==='follow')this.target=null;orig.call(this);this.target=t;};})(S1_dir.draw);
+
+/* ================= STAGES 2 and 3: maps ================= */
+const LET='ABCDEFGHIJ';
+const PLACES=[['🏫','school'],['🏪','shop'],['🌳','big tree'],['🦆','pond'],['🎠','playground'],['🏠','house'],['🚉','station'],['📚','library'],['⚽','oval'],['🏥','hospital'],['🚏','bus stop'],['📮','post office'],['⛺','campsite'],['🐄','farm'],['🏰','castle']];
+const D8=[['N','north',0,1],['NE','north-east',1,1],['E','east',1,0],['SE','south-east',1,-1],['S','south',0,-1],['SW','south-west',-1,-1],['W','west',-1,0],['NW','north-west',-1,1]];
+const ref=(x,y)=>LET[x]+(y+1);
+function dirOf(a,b,eight){const dx=b[0]-a[0],dy=b[1]-a[1];if(!dx&&!dy)return null;if(dx&&dy&&(!eight||Math.abs(dx)!==Math.abs(dy)))return null;return D8.find(d=>d[2]===Math.sign(dx)&&d[3]===Math.sign(dy));}
+function genMap(M,n){for(let tries=0;tries<400;tries++){const cells=shuf([...Array(M.C*M.R).keys()]).slice(0,n).map(k=>[k%M.C,Math.floor(k/M.C)]);
+  const P=shuf(PLACES).slice(0,n).map((p,i)=>({e:p[0],n:p[1],c:cells[i]}));
+  let straight=0,diag=0;for(const a of P)for(const b of P)if(a!==b){const d=dirOf(a.c,b.c,true);if(d)(d[0].length===1?straight++:diag++);}
+  if(straight>=8&&(!M.eight||diag>=4))return P;}return null;}
+function drawMap(M,o){o=o||{};const {C,R,S,X0,Y0}=M;svg.setAttribute('viewBox',`0 0 1000 ${M.H}`);svg.innerHTML='';
+  const cxy=(x,y)=>[X0+x*S,Y0+(R-1-y)*S];
+  el('rect',{x:X0,y:Y0,width:C*S,height:R*S,fill:'#dcfce7'},svg);
+  el('path',{d:`M${X0} ${Y0+S*1.5} C${X0+S*2} ${Y0+S*0.8} ${X0+S*3} ${Y0+S*2.6} ${X0+C*S} ${Y0+S*2.2}`,stroke:'#93c5fd','stroke-width':14,fill:'none',opacity:.8},svg);
+  el('path',{d:`M${X0} ${Y0+(R-1.5)*S} H${X0+C*S} M${X0+Math.floor(C/2)*S+S/2} ${Y0} V${Y0+R*S}`,stroke:'#e7e5e4','stroke-width':12,fill:'none'},svg);
+  for(let x=0;x<=C;x++)el('line',{x1:X0+x*S,x2:X0+x*S,y1:Y0,y2:Y0+R*S,stroke:'#475569','stroke-width':1.5},svg);
+  for(let y=0;y<=R;y++)el('line',{x1:X0,x2:X0+C*S,y1:Y0+y*S,y2:Y0+y*S,stroke:'#475569','stroke-width':1.5},svg);
+  for(let x=0;x<C;x++)txt(svg,X0+x*S+S/2,Y0+R*S+24,LET[x],19,'#111827','800');
+  for(let y=0;y<R;y++)txt(svg,X0-16,Y0+(R-1-y)*S+S/2+7,String(y+1),19,'#111827','800');
+  (o.hi||[]).forEach(h=>{const [hx,hy]=cxy(...h.c);el('rect',{x:hx+3,y:hy+3,width:S-6,height:S-6,fill:'none',stroke:h.col||'#dc2626','stroke-width':5,rx:4},svg);});
+  (o.places||[]).forEach(p=>{const [x,y]=cxy(...p.c);txt(svg,x+S/2,y+S/2+S*0.2,p.e,S*0.55);});
+  if(o.route&&o.route.length>1)el('polyline',{points:o.route.map(c=>{const [x,y]=cxy(...c);return`${x+S/2},${y+S/2}`;}).join(' '),fill:'none',stroke:'#dc2626','stroke-width':4,'stroke-dasharray':'8 6'},svg);
+  if(o.walker){const [wx,wy]=cxy(o.walker.x,o.walker.y),cx=wx+S/2,cy=wy+S/2,a=o.walker.f*Math.PI/2;el('circle',{cx,cy,r:S*0.26,fill:'#f97316',stroke:'#fff','stroke-width':3},svg);
+    el('polygon',{points:`${cx+S*.4*Math.sin(a)},${cy-S*.4*Math.cos(a)} ${cx+S*.18*Math.sin(a+2.2)},${cy-S*.18*Math.cos(a+2.2)} ${cx+S*.18*Math.sin(a-2.2)},${cy-S*.18*Math.cos(a-2.2)}`,fill:'#7c2d12'},svg);}
+  // compass rose
+  const kx=M.kx,ky=M.ky,r=52;el('circle',{cx:kx,cy:ky,r:r+8,fill:'#fff',stroke:'#94a3b8','stroke-width':2},svg);
+  D8.forEach((d,k)=>{const main=d[0].length===1;if(!main&&!M.eight)return;const ang=k*Math.PI/4,len=main?r:r*0.62;
+    el('polygon',{points:`${kx+len*Math.sin(ang)},${ky-len*Math.cos(ang)} ${kx+9*Math.sin(ang+1.57)},${ky-9*Math.cos(ang+1.57)} ${kx+9*Math.sin(ang-1.57)},${ky-9*Math.cos(ang-1.57)}`,fill:d[0]==='N'?'#dc2626':main?'#475569':'#94a3b8'},svg);
+    const L=main?r+24:r+20;txt(svg,kx+L*Math.sin(ang),ky-L*Math.cos(ang)+6,d[0],main?19:14,'#111827','800');});
+  // key
+  let ky2=M.keyY;txt(svg,M.kx-60,ky2,M.eight?'Key (legend)':'Key',17,'#111827','800','start');
+  (o.places||[]).forEach((p,i)=>{const col=i%2,row=Math.floor(i/2);txt(svg,M.kx-60+col*130,ky2+28+row*28,p.e,20,'#111827','normal','start');txt(svg,M.kx-30+col*130,ky2+25+row*28,p.n,13,'#334155','normal','start');});
+  if(M.scale){const by=Y0+R*S+50;txt(svg,X0,by,'Scale:',15,'#111827','700','start');const bx=X0+52;
+    for(let k=0;k<3;k++)el('rect',{x:bx+k*S,y:by-12,width:S,height:10,fill:k%2?'#fff':'#111827',stroke:'#111827'},svg);
+    for(let k=0;k<=3;k++)txt(svg,bx+k*S,by+14,fmtD(k*M.scale),12,'#111827');txt(svg,bx+3*S+14,by-2,`(1 square = ${fmtD(M.scale)})`,14,'#334155','600','start');}
+  svg.onpointerdown=e=>{const p=spt(e);const x=Math.floor((p.x-X0)/S),y=R-1-Math.floor((p.y-Y0)/S);if(x>=0&&y>=0&&x<C&&y<R&&o.tap)o.tap(x,y);};
+}
+function fmtD(m){return m>=1000?(m/1000)+' km':m+' m';}
+
+const S2M={C:8,R:6,S:64,X0:60,Y0:30,H:470,kx:780,ky:105,keyY:205,eight:false};
+let s2places=null;
+function s2New(){s2places=genMap(S2M,10);}
+const placeAt=(P,x,y)=>P.find(p=>p.c[0]===x&&p.c[1]===y);
+
+const S2_grid={id:'grid',label:'🔤 Grid references',hint:'A grid reference names a square. Go across first (the letter), then up (the number). B3 means column B, row 3.',
+ sub:'what',
+ start(){const B=$('tools');group(B,[['what','❓ What is at…?'],['tap','🎯 Tap the square'],['name','🏷️ Name the square'],['free','✏️ Explore']],this.sub,v=>{this.sub=v;this.next();});sep(B);btn(B,'🗺️ New map',()=>{s2New();this.next();});if(!s2places)s2New();this.next();},
+ draw(hi){drawMap(S2M,{places:s2places,hi,tap:(x,y)=>this.tap(x,y)});},
+ tap(x,y){const p=placeAt(s2places,x,y);
+  if(this.sub==='tap'&&this.want){if(x===this.want[0]&&y===this.want[1]){star();this.draw([{c:[x,y],col:'#16a34a'}]);say(`✓ Yes! That is <b>${ref(x,y)}</b>${p?`: the ${p.e} ${p.n}`:''}.`);this.want=null;later(()=>this.next(),1600);}
+   else{this.draw([{c:[x,y]}]);say(`That is ${ref(x,y)}. Find <b>${ref(...this.want)}</b>: across to ${LET[this.want[0]]} first, then up to ${this.want[1]+1}.`);}return;}
+  if(this.sub==='free'){this.draw([{c:[x,y],col:'#2563eb'}]);say(`<b>${ref(x,y)}</b>`+(p?`: the ${p.e} ${p.n}`:': nothing here'));}},
+ next(){$('opts').innerHTML='';this.want=null;const P=s2places;
+  if(this.sub==='what'){const p=pick(P);this.draw([{c:p.c,col:'#7c3aed'}]);say(`What is at <b>${ref(...p.c)}</b>?`);
+   ask(shuf([p,...shuf(P.filter(q=>q!==p)).slice(0,3)]).map(q=>({label:q.e+' '+q.n,ok:q===p,why:`Not quite. Go across to column ${LET[p.c[0]]}, then up to row ${p.c[1]+1}.`})),()=>{say(`✓ Yes! The ${p.n} is at ${ref(...p.c)}.`);later(()=>this.next(),1600);});}
+  else if(this.sub==='tap'){this.want=[rnd(S2M.C),rnd(S2M.R)];this.draw();say(`Tap the square <b>${ref(...this.want)}</b>.`);}
+  else if(this.sub==='name'){const p=pick(P),[x,y]=p.c;this.draw([{c:p.c,col:'#7c3aed'}]);say(`What is the grid reference for the ${p.e} ${p.n}?`);
+   const opts=new Set([ref(x,y)]);const cand=shuf([[x,y+1],[x,y-1],[x+1,y],[x-1,y],[y,x],[x+1,y+1]]).filter(([a,b])=>a>=0&&b>=0&&a<S2M.C&&b<S2M.R);for(const c of cand){if(opts.size>=4)break;opts.add(ref(...c));}
+   ask(shuf([...opts]).map(r=>({label:r,ok:r===ref(x,y),why:'Not quite. Read the letter underneath first, then the number at the side.'})),()=>{say(`✓ Yes! The ${p.n} is at <b>${ref(x,y)}</b>.`);later(()=>this.next(),1600);});}
+  else{this.draw();say('Tap any square to see its grid reference.');}}};
+
+const S2_compass={id:'compass',label:'🧭 Compass directions',hint:'North is at the top of this map. Clockwise from north the directions are north, east, south, west ("Never Eat Soggy Weetbix"). Squares are counted, not lines.',
+ sub:'which',
+ start(){const B=$('tools');group(B,[['which','❓ Which direction?'],['what','❓ What is north of…?'],['follow','🚶 Follow the directions'],['walk','✏️ Walk freely']],this.sub,v=>{this.sub=v;this.next();});sep(B);btn(B,'🗺️ New map',()=>{s2New();this.next();});
+  if(!s2places)s2New();this.walkBar=document.createElement('span');B.appendChild(this.walkBar);this.next();},
+ draw(o){drawMap(S2M,Object.assign({places:s2places},o||{}));},
+ pairs(eight){const out=[];for(const a of s2places)for(const b of s2places)if(a!==b){const d=dirOf(a.c,b.c,eight);if(d)out.push([a,b,d]);}return out;},
+ next(){$('opts').innerHTML='';this.walkBar.innerHTML='';const P=s2places;
+  if(this.sub==='which'){const [a,b,d]=pick(this.pairs(false));this.draw({hi:[{c:a.c,col:'#2563eb'},{c:b.c,col:'#16a34a'}]});
+   say(`Start at the ${a.e} ${a.n}. Which way do you go to get to the ${b.e} ${b.n}?`);
+   ask(D8.filter(x=>x[0].length===1).map(x=>({label:x[1],ok:x===d,why:'Not quite. Put your finger on the start, then look at the compass.'})),()=>{say(`✓ Yes! The ${b.n} is <b>${d[1]}</b> of the ${a.n}.`);later(()=>this.next(),1800);});}
+  else if(this.sub==='what'){const opts=[];for(const a of P)for(const d of D8.filter(x=>x[0].length===1)){let best=null,bd=99;for(const b of P){if(b===a)continue;const dd=dirOf(a.c,b.c,false);if(dd===d){const dist=Math.abs(b.c[0]-a.c[0])+Math.abs(b.c[1]-a.c[1]);if(dist<bd){bd=dist;best=b;}}}if(best)opts.push([a,d,best]);}
+   const [a,d,b]=pick(opts);this.draw({hi:[{c:a.c,col:'#2563eb'}]});say(`What is the closest place directly <b>${d[1]}</b> of the ${a.e} ${a.n}?`);
+   ask(shuf([b,...shuf(P.filter(q=>q!==b&&q!==a)).slice(0,3)]).map(q=>({label:q.e+' '+q.n,ok:q===b,why:`Not quite. Start at the ${a.n} and move only ${d[1]}.`})),()=>{say(`✓ Yes! The ${b.n} is ${d[1]} of the ${a.n}.`);later(()=>this.next(),1800);});}
+  else if(this.sub==='follow'){const a=pick(P),cand=P.filter(q=>q!==a);const b=pick(cand);const dx=b.c[0]-a.c[0],dy=b.c[1]-a.c[1];
+   const parts=[];if(dx)parts.push(`${Math.abs(dx)} square${Math.abs(dx)>1?'s':''} ${dx>0?'east':'west'}`);if(dy)parts.push(`${Math.abs(dy)} square${Math.abs(dy)>1?'s':''} ${dy>0?'north':'south'}`);if(rnd(2))parts.reverse();
+   this.draw({hi:[{c:a.c,col:'#2563eb'}]});say(`Start at the ${a.e} ${a.n}. Go <b>${parts.join(', then ')}</b>. Where are you?`);
+   ask(shuf([b,...shuf(cand.filter(q=>q!==b)).slice(0,3)]).map(q=>({label:q.e+' '+q.n,ok:q===b,why:'Not quite. Count the squares one at a time from the start.'})),()=>{this.draw({hi:[{c:a.c,col:'#2563eb'},{c:b.c,col:'#16a34a'}],route:dx&&dy?[a.c,[b.c[0],a.c[1]],b.c]:[a.c,b.c]});say(`✓ Yes! You end up at the ${b.e} ${b.n} (${ref(...b.c)}).`);later(()=>this.next(),2200);});}
+  else{const a=pick(P);this.w={x:a.c[0],y:a.c[1],f:0};this.route=[a.c.slice()];const W=this.walkBar;
+   [['N','⬆ N'],['E','E ➡'],['S','⬇ S'],['W','⬅ W']].forEach(([d,l])=>btn(W,l,()=>this.step(d)));btn(W,'↺ ¼ turn left',()=>this.turn(-1));btn(W,'↻ ¼ turn right',()=>this.turn(1));btn(W,'Step forward',()=>this.step('NESW'[this.w.f]));
+   this.drawW();say(`You are at the ${a.e} ${a.n}, facing north. Walk anywhere using N, E, S and W, or turn and step forward.`);}},
+ drawW(){this.draw({walker:this.w,route:this.route});},
+ turn(k){this.w.f=(this.w.f+k+4)%4;this.drawW();say(`You made a quarter turn ${k>0?'clockwise (right)':'anti-clockwise (left)'}. Now you are facing <b>${D8[this.w.f*2][1]}</b>.`);},
+ step(d){const k='NESW'.indexOf(d),dd=D8[k*2],nx=this.w.x+dd[2],ny=this.w.y+dd[3];if(nx<0||ny<0||nx>=S2M.C||ny>=S2M.R){say('Oops! That would walk off the map.');return;}
+  this.w={x:nx,y:ny,f:k};this.route.push([nx,ny]);this.drawW();const p=placeAt(s2places,nx,ny);
+  const steps=[];for(let i=1;i<this.route.length;i++){const d2=dirOf(this.route[i-1],this.route[i],false)[1];if(steps.length&&steps[steps.length-1][0]===d2)steps[steps.length-1][1]++;else steps.push([d2,1]);}
+  say(`You walked 1 square ${dd[1]} to <b>${ref(nx,ny)}</b>.${p?` You're at the ${p.e} ${p.n}.`:''} Route so far: ${steps.map(([d2,n])=>`${n} ${d2}`).join(', ')}.`);}};
+
+const S2_make={id:'make',label:'✏️ Make a map',hint:'Choose a place in the yellow bar, then tap a square to put it on your map. Tap a place again to move it. "Quiz me" asks questions about your own map, so you can swap with a partner.',
+ sel:null,mine:[],
+ start(){this.bar();this.draw();say('Make your own map! Choose a place, then tap a square.');},
+ bar(){const B=$('tools');B.innerHTML='';lbl(B,'Place:');PLACES.slice(0,12).forEach(p=>{const b=btn(B,p[0],()=>{this.sel=this.sel===p?null:p;this.bar();},'big');b.title=p[1];if(this.sel===p)b.classList.add('on');});
+  sep(B);btn(B,'🧽 Clear map',()=>{this.mine=[];this.draw();});btn(B,'❓ Quiz me on my map',()=>this.quiz());},
+ draw(hi){drawMap(S2M,{places:this.mine,hi,tap:(x,y)=>this.tap(x,y)});},
+ tap(x,y){$('opts').innerHTML='';const here=placeAt(this.mine,x,y);
+  if(this.sel){this.mine=this.mine.filter(p=>p.n!==this.sel[1]&&p!==here);this.mine.push({e:this.sel[0],n:this.sel[1],c:[x,y]});this.draw([{c:[x,y],col:'#16a34a'}]);say(`You put the ${this.sel[0]} ${this.sel[1]} at <b>${ref(x,y)}</b>.`);this.sel=null;this.bar();}
+  else if(here){this.draw([{c:[x,y],col:'#2563eb'}]);say(`The ${here.e} ${here.n} is at <b>${ref(x,y)}</b>. Choose it in the yellow bar to move it.`);}
+  else{this.draw([{c:[x,y],col:'#2563eb'}]);say(`<b>${ref(x,y)}</b> is empty. Choose a place in the yellow bar first.`);}},
+ quiz(){const M=this.mine;if(M.length<3){say('Put at least 3 places on your map first.');return;}
+  if(rnd(2)){const p=pick(M);this.draw();say(`Where is the ${p.e} ${p.n}? Choose the grid reference.`);const [x,y]=p.c,opts=new Set([ref(x,y)]);
+   shuf([[x+1,y],[x-1,y],[x,y+1],[x,y-1],[x+1,y+1]]).filter(([a,b])=>a>=0&&b>=0&&a<S2M.C&&b<S2M.R).forEach(c=>{if(opts.size<4)opts.add(ref(...c));});
+   ask(shuf([...opts]).map(r=>({label:r,ok:r===ref(x,y)})),()=>{this.draw([{c:p.c,col:'#16a34a'}]);say(`✓ Yes! The ${p.n} is at ${ref(x,y)}.`);},'Not quite. Letter across first, then number up.');}
+  else{const p=pick(M);this.draw([{c:p.c,col:'#7c3aed'}]);say(`What is at <b>${ref(...p.c)}</b>?`);ask(shuf(M).slice(0,4).concat(p).filter((v,i,a)=>a.indexOf(v)===i).map(q=>({label:q.e+' '+q.n,ok:q===p})),()=>say(`✓ Yes! The ${p.n} is at ${ref(...p.c)}.`),'Not quite. Find the letter, then go up to the number.');}}};
+
+/* ---- Stage 3: 8-point compass and scale ---- */
+const S3M={C:10,R:7,S:54,X0:55,Y0:25,H:500,kx:800,ky:100,keyY:205,eight:true,scale:100};
+let s3places=null;
+function s3New(){s3places=genMap(S3M,12);}
+const S3_map={id:'map8',label:'🧭 Compass & scale',hint:'North-east (NE) is halfway between north and east. Use the scale to change squares into distances: if 1 square = 100 m, then 3 squares = 300 m.',
+ sub:'which',
+ start(){const B=$('tools');group(B,[['which','❓ Which direction?'],['far','📏 How far?'],['route','🚶 Follow the route'],['free','✏️ Explore']],this.sub,v=>{this.sub=v;this.next();});
+  sep(B);lbl(B,'1 square =');group(B,[[50,'50 m'],[100,'100 m'],[1000,'1 km']],S3M.scale,v=>{S3M.scale=v;this.next();});sep(B);btn(B,'🗺️ New map',()=>{s3New();this.next();});if(!s3places)s3New();this.next();},
+ draw(o){drawMap(S3M,Object.assign({places:s3places,tap:(x,y)=>this.tap(x,y)},o||{}));},
+ pairs(f){const out=[];for(const a of s3places)for(const b of s3places)if(a!==b){const d=dirOf(a.c,b.c,true);if(d&&f(a,b,d))out.push([a,b,d]);}return out;},
+ next(){$('opts').innerHTML='';this.selA=null;const P=s3places,sc=S3M.scale;
+  if(this.sub==='which'){const pr=this.pairs((a,b,d)=>true);const diag=pr.filter(x=>x[2][0].length===2);const [a,b,d]=pick(rnd(3)&&diag.length?diag:pr);
+   this.draw({hi:[{c:a.c,col:'#2563eb'},{c:b.c,col:'#16a34a'}]});say(`In which direction is the ${b.e} ${b.n} from the ${a.e} ${a.n}?`);
+   ask(D8.map(x=>({label:x[1],ok:x===d,why:'Not quite. Start at the first place and look at the compass rose.'})),()=>{say(`✓ Yes! The ${b.n} is <b>${d[1]}</b> of the ${a.n}.`);later(()=>this.next(),1800);});}
+  else if(this.sub==='far'){const [a,b,d]=pick(this.pairs((a,b,d)=>d[0].length===1&&(a.c[0]<b.c[0]||a.c[1]<b.c[1])));const n=Math.abs(b.c[0]-a.c[0])+Math.abs(b.c[1]-a.c[1]);
+   this.draw({hi:[{c:a.c,col:'#2563eb'},{c:b.c,col:'#16a34a'}],route:[a.c,b.c]});say(`How far is it in a straight line from the ${a.e} ${a.n} to the ${b.e} ${b.n}? Measure from the middle of one square to the middle of the other.`);
+   const set=new Set([n*sc,(n+1)*sc,n,n*sc*2]);if(n>1)set.add((n-1)*sc);
+   ask(shuf([...set]).slice(0,4).concat(n*sc).filter((v,i,a)=>a.indexOf(v)===i).map(v=>({label:v===n?v+' m':fmtD(v),ok:v===n*sc,why:v===n?`That is the number of squares. Use the scale: 1 square = ${fmtD(sc)}.`:'Not quite. Count the squares, then use the scale.'})),
+    ()=>{say(`✓ Yes! ${n} squares × ${fmtD(sc)} = <b>${fmtD(n*sc)}</b>. The ${b.n} is ${fmtD(n*sc)} ${d[1]} of the ${a.n}.`);later(()=>this.next(),2400);});}
+  else if(this.sub==='route'){const a=pick(P),b=pick(P.filter(q=>q!==a&&q.c[0]!==a.c[0]&&q.c[1]!==a.c[1]))||pick(P.filter(q=>q!==a));
+   const dx=b.c[0]-a.c[0],dy=b.c[1]-a.c[1],legs=[];if(dy)legs.push(`${fmtD(Math.abs(dy)*sc)} ${dy>0?'north':'south'}`);if(dx)legs.push(`${fmtD(Math.abs(dx)*sc)} ${dx>0?'east':'west'}`);const first=rnd(2);if(first)legs.reverse();
+   this.draw({hi:[{c:a.c,col:'#2563eb'}]});say(`Start at the ${a.e} ${a.n}. Walk <b>${legs.join(', then ')}</b>. Where are you?`);
+   const corner=first?[b.c[0],a.c[1]]:[a.c[0],b.c[1]];
+   ask(shuf([b,...shuf(P.filter(q=>q!==a&&q!==b)).slice(0,3)]).map(q=>({label:q.e+' '+q.n,ok:q===b,why:`Not quite. Change each distance into squares first (1 square = ${fmtD(sc)}).`})),
+    ()=>{this.draw({hi:[{c:a.c,col:'#2563eb'},{c:b.c,col:'#16a34a'}],route:dx&&dy?[a.c,corner,b.c]:[a.c,b.c]});const d=dirOf(a.c,b.c,true);
+     say(`✓ Yes! You are at the ${b.e} ${b.n} (${ref(...b.c)}).`+(d?` It is ${d[1]} of the ${a.n}.`:''));later(()=>this.next(),2600);});}
+  else{this.draw();say('Tap a place, then tap another place to hear the direction and distance between them.');}},
+ tap(x,y){if(this.sub!=='free')return;const p=placeAt(s3places,x,y);if(!p){say(`<b>${ref(x,y)}</b> is empty. Tap a place.`);return;}
+  if(!this.selA||this.selA===p){this.selA=p;this.draw({hi:[{c:p.c,col:'#2563eb'}]});say(`From the ${p.e} ${p.n} (${ref(x,y)})… now tap another place.`);return;}
+  const a=this.selA,b=p,sc=S3M.scale,dx=b.c[0]-a.c[0],dy=b.c[1]-a.c[1],d=dirOf(a.c,b.c,true);
+  let s=`The ${b.e} ${b.n} (${ref(...b.c)}) is `;
+  if(d&&d[0].length===1)s+=`<b>${fmtD((Math.abs(dx)+Math.abs(dy))*sc)} ${d[1]}</b> of the ${a.n}.`;
+  else{const parts=[];if(dx)parts.push(`${fmtD(Math.abs(dx)*sc)} ${dx>0?'east':'west'}`);if(dy)parts.push(`${fmtD(Math.abs(dy)*sc)} ${dy>0?'north':'south'}`);
+   s+=d?`<b>${d[1]}</b> of the ${a.n}: ${parts.join(' and ')}.`:`${parts.join(' and ')} of the ${a.n}. It's not exactly on one of the 8 compass directions; it's roughly ${roughDir(dx,dy)}.`;}
+  this.draw({hi:[{c:a.c,col:'#2563eb'},{c:b.c,col:'#16a34a'}],route:dx&&dy&&!(d)?[a.c,[b.c[0],a.c[1]],b.c]:[a.c,b.c]});say(s);this.selA=null;}};
+function roughDir(dx,dy){const ang=(Math.atan2(dx,dy)*180/Math.PI+360)%360;return D8[Math.round(ang/45)%8][1];}
+
+/* ---- Stage 3: Cartesian plane ---- */
+const S3_cart={id:'cart',label:'📈 Cartesian plane',hint:'Coordinates are written (x, y): go across first (x), then up or down (y). Negative x is left of the y-axis; negative y is below the x-axis.',
+ quad:4,sub:'plot',pts:[],join:false,
+ start(){const B=$('tools');group(B,[[1,'First quadrant'],[4,'Four quadrants']],this.quad,v=>{this.quad=v;this.pts=[];this.next();});sep(B);
+  group(B,[['plot','🎯 Plot the point'],['name','❓ Name the point'],['move','↔ Translate'],['refl','🪞 Reflect'],['free','✏️ Have a go']],this.sub,v=>{this.sub=v;this.next();});
+  this.freeBar=document.createElement('span');B.appendChild(this.freeBar);this.next();},
+ g(){return this.quad===4?{lo:-6,hi:6,S:36}:{lo:0,hi:10,S:42};},
+ P(x,y){const {lo,S}=this.g();return[70+(x-lo)*S,30+(this.g().hi-y)*S];},
+ fmt:(x,y)=>`(${String(x).replace('-','−')}, ${String(y).replace('-','−')})`,
+ draw(marks){svg.setAttribute('viewBox','0 0 1000 520');svg.innerHTML='';const {lo,hi,S}=this.g();
+  const [x0,y0]=this.P(lo,hi),[x1,y1]=this.P(hi,lo);el('rect',{x:x0,y:y0,width:x1-x0,height:y1-y0,fill:'#f8fafc'},svg);
+  for(let v=lo;v<=hi;v++){const [a]=this.P(v,0),[,b]=this.P(0,v);el('line',{x1:a,x2:a,y1:y0,y2:y1,stroke:'#cbd5e1'},svg);el('line',{x1:x0,x2:x1,y1:b,y2:b,stroke:'#cbd5e1'},svg);}
+  const [ox,oy]=this.P(0,0);el('line',{x1:x0-8,x2:x1+14,y1:oy,y2:oy,stroke:'#111827','stroke-width':2.5},svg);el('line',{x1:ox,x2:ox,y1:y0-14,y2:y1+8,stroke:'#111827','stroke-width':2.5},svg);
+  txt(svg,x1+24,oy+6,'x',20,'#111827','800');txt(svg,ox,y0-20,'y',20,'#111827','800');
+  for(let v=lo;v<=hi;v++){if(!v)continue;const [a]=this.P(v,0),[,b]=this.P(0,v);txt(svg,a,oy+20,String(v).replace('-','−'),13,'#334155');txt(svg,ox-12,b+5,String(v).replace('-','−'),13,'#334155','normal','end');}
+  txt(svg,ox-10,oy+18,'0',13,'#334155','normal','end');
+  if(this.sub==='free'&&this.join&&this.pts.length>1)el('polygon',{points:this.pts.map(p=>this.P(...p).join(',')).join(' '),fill:'#bfdbfe',stroke:'#2563eb','stroke-width':3,'fill-opacity':.5},svg);
+  (marks||[]).forEach(m=>{const [a,b]=this.P(m.x,m.y);if(m.arrowFrom){const [fa,fb]=this.P(...m.arrowFrom);el('line',{x1:fa,y1:fb,x2:a,y2:b,stroke:'#16a34a','stroke-width':3,'stroke-dasharray':'6 5'},svg);}
+   el('circle',{cx:a,cy:b,r:8,fill:m.col||'#dc2626',stroke:'#fff','stroke-width':2},svg);if(m.lab)txt(svg,a+14,b-10,m.lab,17,m.col||'#dc2626','800','start');});
+  if(this.sub==='free'){this.pts.forEach((p,i)=>{const [a,b]=this.P(...p);el('circle',{cx:a,cy:b,r:7,fill:'#2563eb'},svg);txt(svg,a+12,b-9,'ABCDEFGHIJKLMNOP'[i],16,'#1d4ed8','800','start');});
+   txt(svg,620,60,'Your points',18,'#111827','800','start');this.pts.forEach((p,i)=>txt(svg,620,92+i*26,`${'ABCDEFGHIJKLMNOP'[i]} ${this.fmt(...p)}`,17,'#1f2937','600','start'));}
+  svg.onpointerdown=e=>{const p=spt(e);const x=Math.round((p.x-70)/S)+lo,y=hi-Math.round((p.y-30)/S);if(x<lo||x>hi||y<lo||y>hi)return;this.tap(x,y);};},
+ rp(){const {lo,hi}=this.g();let x,y;do{x=lo+rnd(hi-lo+1);y=lo+rnd(hi-lo+1);}while(x===0||y===0||(this.quad===4&&rnd(3)===0&&x>0&&y>0));return[x,y];},
+ tap(x,y){const T=this.t;
+  if(this.sub==='free'){this.pts.push([x,y]);this.draw();say(`Point ${'ABCDEFGHIJKLMNOP'[this.pts.length-1]} is at <b>${this.fmt(x,y)}</b>.`);return;}
+  if(!T||!T.tapAns)return;const [ax,ay]=T.tapAns;
+  if(x===ax&&y===ay){star();this.draw(T.marks.concat([{x,y,col:'#16a34a',lab:T.lab||this.fmt(x,y),arrowFrom:T.from}]));say(`✓ Yes! ${T.done||''} That point is <b>${this.fmt(x,y)}</b>.`);this.t=null;later(()=>this.next(),2200);}
+  else{let why=`That's ${this.fmt(x,y)}. `;if(x===ay&&y===ax&&x!==y)why+='You swapped them: go across first (x), then up or down (y).';else if(x===-ax&&y===ay||x===ax&&y===-ay)why+='Check the signs: negative x is left, negative y is down.';else why+='Count from the origin (0, 0) again.';
+   this.draw(T.marks.concat([{x,y,col:'#94a3b8'}]));say(why+' '+T.q);}},
+ next(){$('opts').innerHTML='';this.freeBar.innerHTML='';this.t=null;const f=this.fmt.bind(this);const {lo,hi}=this.g();const inR=(x,y)=>x>=lo&&x<=hi&&y>=lo&&y<=hi;
+  if(this.sub==='plot'){const [x,y]=this.rp();const q=`Plot the point <b>${f(x,y)}</b>. Tap where the grid lines cross.`;this.t={tapAns:[x,y],marks:[],q};this.draw();say(q);}
+  else if(this.sub==='name'){const [x,y]=this.rp();this.draw([{x,y,lab:'P'}]);say('What are the coordinates of point P?');
+   const s=new Set([f(x,y),f(y,x)]);if(this.quad===4){s.add(f(-x,y));s.add(f(x,-y));}s.add(f(x+1,y));s.add(f(x,y-1));
+   ask(shuf([...s].filter(v=>v!==f(x,y))).slice(0,3).concat(f(x,y)).sort(()=>Math.random()-.5).map(v=>({label:v,ok:v===f(x,y),why:v===f(y,x)?'Not quite: across (x) comes first, then up or down (y).':'Not quite. Count across from 0, then up or down.'})),()=>{say(`✓ Yes! P is at <b>${f(x,y)}</b>.`);later(()=>this.next(),1800);});}
+  else if(this.sub==='move'){let x,y,dx,dy;do{[x,y]=this.rp();dx=rnd(9)-4;dy=rnd(9)-4;}while((!dx&&!dy)||!inR(x+dx,y+dy));
+   const parts=[];if(dx)parts.push(`${Math.abs(dx)} unit${Math.abs(dx)>1?'s':''} ${dx>0?'right':'left'}`);if(dy)parts.push(`${Math.abs(dy)} unit${Math.abs(dy)>1?'s':''} ${dy>0?'up':'down'}`);
+   const q=`Point A is at ${f(x,y)}. Translate (slide) it <b>${parts.join(' and ')}</b>. Tap where A′ lands.`;this.t={tapAns:[x+dx,y+dy],marks:[{x,y,lab:'A'}],from:[x,y],lab:'A′',q,done:`A slid ${parts.join(' and ')}.`};this.draw(this.t.marks);say(q);}
+  else if(this.sub==='refl'){if(this.quad!==4){this.draw();say('Reflections across the axes need all four quadrants. Choose "Four quadrants" above.');return;}
+   const [x,y]=this.rp(),ax=pick(['x','y']);const ans=ax==='y'?[-x,y]:[x,-y];const q=`Point B is at ${f(x,y)}. Reflect it in the <b>${ax}-axis</b>. Tap where B′ lands.`;
+   this.t={tapAns:ans,marks:[{x,y,lab:'B'}],from:[x,y],lab:'B′',q,done:`Reflecting in the ${ax}-axis changes the sign of ${ax==='y'?'x':'y'}.`};this.draw(this.t.marks);say(q);}
+  else{const F=this.freeBar;sep(F);const jb=btn(F,'Join points',()=>{this.join=!this.join;jb.classList.toggle('on',this.join);this.draw();},'chip');if(this.join)jb.classList.add('on');
+   btn(F,'Undo',()=>{this.pts.pop();this.draw();});btn(F,'Clear',()=>{this.pts=[];this.draw();});this.draw();say('Tap where grid lines cross to plot your own points. Turn on "Join points" to make a shape.');}}};
+
+/* ================= stage + mode switching ================= */
+const STAGES={
+ es1:{modes:[ES1_show,ES1_put,ES1_where,ES1_go,ES1_lr],foot:'Early Stage 1: follow and give instructions to position things, and describe position using everyday words. "Left" and "right" are in relation to yourself.'},
+ s1:{modes:[S1_their,S1_pic,S1_dir,ES1_go],foot:'Stage 1: left and right from another person\'s point of view, describing positions in a picture, and giving and following directions with turns.'},
+ s2:{modes:[S2_grid,S2_compass,S2_make],foot:'Stage 2: grid references (across, then up) and the compass directions north, east, south and west. A map is a bird\'s-eye (aerial) view.'},
+ s3:{modes:[S3_map,S3_cart],foot:'Stage 3: 8-point compass directions, map keys and scales, and points on the Cartesian plane. <a href="coordinate-grid.html" target="_blank">Coordinate Grid</a> has more plotting options.'}};
+function setStage(s,mid){stage=s;document.querySelectorAll('.stg').forEach(b=>b.classList.toggle('on',b.dataset.s===s));
+  const M=$('modes');M.innerHTML='';STAGES[s].modes.forEach(m=>{const b=btn(M,m.label,()=>setMode(m));b.dataset.m=m.id;});
+  setMode(STAGES[s].modes.find(m=>m.id===mid)||STAGES[s].modes[0]);}
+function setMode(m){clearTimeout(timer);mode=m;document.querySelectorAll('#modes button').forEach(b=>b.classList.toggle('on',b.dataset.m===m.id));
+  $('tools').innerHTML='';$('opts').innerHTML='';svg.onpointerdown=svg.onpointermove=svg.onpointerup=null;room.drag=null;room.onDrop=null;
+  $('hint').innerHTML=m.hint+'<br>'+STAGES[stage].foot;m.start();}
+document.querySelectorAll('.stg').forEach(b=>b.onclick=()=>setStage(b.dataset.s));
+const Q=new URLSearchParams(location.search);
+if(Q.get('lock'))document.querySelectorAll('.stg').forEach(b=>{if(b.dataset.s!==(Q.get('stage')||'es1'))b.style.display='none';});
+setStage(STAGES[Q.get('stage')]?Q.get('stage'):'es1',Q.get('mode'));
 </script></body></html>
