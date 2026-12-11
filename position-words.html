@@ -36,7 +36,7 @@ svg{display:block;width:100%;height:auto;touch-action:none;user-select:none;-web
 </style></head><body>
 <div class="bar" id="stageBar"><span class="title">📍 Position</span>
 <button class="stg" data-s="es1">Early Stage 1</button><button class="stg" data-s="s1">Stage 1</button><button class="stg" data-s="s2">Stage 2</button><button class="stg" data-s="s3">Stage 3</button>
-<button id="talk" title="Read the instructions out loud">🔈 Read aloud</button><select id="voice" title="Choose a voice" style="font:inherit;font-size:13px;padding:5px;border:1px solid #cbd5e1;border-radius:8px;max-width:230px;display:none"></select>
+<button id="talk" title="Read the instructions out loud">🔈 Read aloud</button>
 <span id="score">⭐ 0</span>
 </div>
 <div class="bar modes" id="modes"></div>
@@ -72,23 +72,17 @@ function speak(h){if(!talk||!window.speechSynthesis)return;
   const gen=++speechGen;speechQ=chunks;
   try{speechSynthesis.cancel();}catch(e){}
   setTimeout(()=>{if(gen===speechGen)speakNext(gen);},60);}
-// rank voices: the newer "natural"/neural voices sound far more human than the default robotic ones
+// Australian English only: use the most natural-sounding en-AU voice on this device
 function voiceScore(v){const n=v.name;let sc=0;
   if(/natural|neural/i.test(n))sc+=60;if(/online/i.test(n))sc+=20;if(/premium|enhanced/i.test(n))sc+=40;if(/^google/i.test(n))sc+=25;
-  if(/siri/i.test(n))sc+=30;if(/compact|espeak/i.test(n))sc-=40;
-  if(v.lang==='en-AU'||/australia/i.test(n))sc+=15;else if(/en-(GB|NZ)/.test(v.lang))sc+=8;return sc;}
-function enVoices(){try{return speechSynthesis.getVoices().filter(v=>/^en/i.test(v.lang)).sort((a,b)=>voiceScore(b)-voiceScore(a));}catch(e){return[];}}
-function pickVoice(){const L=enVoices();let want='';try{want=localStorage.getItem('pwVoice')||'';}catch(e){}return L.find(v=>v.name===want)||L[0]||null;}
-function fillVoices(){const sel=$('voice'),L=enVoices();if(!sel||!L.length)return;const cur=pickVoice();
-  sel.innerHTML=L.map(v=>`<option value="${v.name.replace(/"/g,'&quot;')}" ${cur&&v.name===cur.name?'selected':''}>${v.name.replace(/^Microsoft |^Google /,'').replace(/ - English.*$/,'')} (${v.lang})${voiceScore(v)>=50?' ★':''}</option>`).join('');}
-if(window.speechSynthesis){fillVoices();try{speechSynthesis.addEventListener('voiceschanged',fillVoices);}catch(e){}}
-$('voice').onchange=e=>{try{localStorage.setItem('pwVoice',e.target.value);}catch(x){}speak('Hello! This is how I sound.');};
+  if(/siri/i.test(n))sc+=30;if(/compact|espeak/i.test(n))sc-=40;return sc;}
+function pickVoice(){try{return speechSynthesis.getVoices().filter(v=>/^en[-_]AU$/i.test(v.lang)||/australia/i.test(v.name)).sort((a,b)=>voiceScore(b)-voiceScore(a))[0]||null;}catch(e){return null;}}
 function speakNext(gen){if(gen!==speechGen||!speechQ.length)return;
   const u=new SpeechSynthesisUtterance(speechQ.shift());window._utt=u; // keep a reference so the browser doesn't drop it mid-sentence
   u.lang='en-AU';u.rate=.9;const v=pickVoice();if(v)try{u.voice=v;}catch(e){}
   u.onend=u.onerror=()=>speakNext(gen);try{speechSynthesis.speak(u);}catch(e){}}
 $('say').onclick=()=>{if(talk)speak(lastSay);};
-$('talk').onclick=()=>{talk=!talk;$('talk').classList.toggle('on',talk);fillVoices();$('voice').style.display=talk&&$('voice').options.length?'':'none';$('talk').textContent=talk?'🔊 Read aloud':'🔈 Read aloud';if(talk)speak(lastSay);else{speechQ=[];speechGen++;try{speechSynthesis.cancel();}catch(e){}}};
+$('talk').onclick=()=>{talk=!talk;$('talk').classList.toggle('on',talk);$('talk').textContent=talk?'🔊 Read aloud':'🔈 Read aloud';if(talk)speak(lastSay);else{speechQ=[];speechGen++;try{speechSynthesis.cancel();}catch(e){}}};
 function btn(parent,label,fn,cls){const b=document.createElement('button');b.innerHTML=label;if(cls)b.className=cls;b.onclick=fn;parent.appendChild(b);return b;}
 function lbl(parent,s){const x=document.createElement('span');x.className='lbl';x.textContent=s;parent.appendChild(x);}
 function sep(parent){const x=document.createElement('span');x.className='sep';parent.appendChild(x);}
